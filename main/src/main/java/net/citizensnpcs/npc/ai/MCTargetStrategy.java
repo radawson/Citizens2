@@ -26,6 +26,7 @@ public class MCTargetStrategy implements PathStrategy, EntityTarget {
     private final Entity handle;
     private final NPC npc;
     private final NavigatorParameters parameters;
+    private boolean pathStarted;
     private final Entity target;
     private TargetNavigator targetNavigator;
     private int updateCounter = -1;
@@ -66,6 +67,21 @@ public class MCTargetStrategy implements PathStrategy, EntityTarget {
     @Override
     public Iterable<Vector> getPath() {
         return targetNavigator.getPath();
+    }
+
+    boolean hasStartedPath() {
+        return pathStarted && !isComputingCitizensPath();
+    }
+
+    private boolean isComputingCitizensPath() {
+        TargetNavigator navigator = targetNavigator;
+        if (navigator instanceof StraightLineTargeter) {
+            StraightLineTargeter straight = (StraightLineTargeter) navigator;
+            if (straight.active != null)
+                return false;
+            navigator = straight.fallback;
+        }
+        return navigator instanceof AStarTargeter && navigator.getPath() == null;
     }
 
     @Override
@@ -122,10 +138,13 @@ public class MCTargetStrategy implements PathStrategy, EntityTarget {
                 updateCounter = parameters.updatePathRate() + 1;
             } else {
                 targetNavigator.setPath();
+                pathStarted = true;
                 updateCounter = 0;
             }
         }
-        targetNavigator.update();
+        if (pathStarted) {
+            targetNavigator.update();
+        }
 
         NMS.look(handle, target);
         if (aggressive && canAttack()) {
@@ -153,7 +172,7 @@ public class MCTargetStrategy implements PathStrategy, EntityTarget {
 
         @Override
         public Iterable<Vector> getPath() {
-            return strategy.getPath();
+            return strategy == null ? null : strategy.getPath();
         }
 
         @Override

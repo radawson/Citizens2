@@ -1,12 +1,17 @@
 package net.citizensnpcs.npc.ai;
 
+import java.lang.reflect.Method;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.IdentityHashMap;
 import java.util.Iterator;
+import java.util.List;
 import java.util.Map;
 import java.util.function.IntSupplier;
 import java.util.function.LongSupplier;
+
+import org.bukkit.Bukkit;
+import org.bukkit.World;
 
 import net.citizensnpcs.Settings.Setting;
 
@@ -18,6 +23,14 @@ import net.citizensnpcs.Settings.Setting;
 public final class PathfindingBudget {
     public interface Job {
         boolean isCancelled();
+
+        /**
+         * @return whether this search should receive a slice of the current tick budget. Paused navigators stay queued
+         *         without reserving iterations.
+         */
+        default boolean isActive() {
+            return true;
+        }
     }
 
     private static final PathfindingBudget INSTANCE = new PathfindingBudget(PathfindingBudget::defaultIterations,
@@ -74,7 +87,10 @@ public final class PathfindingBudget {
     public synchronized void cancel(Job job) {
         if (job == null)
             return;
-        allocations.remove(job);
+        Integer allocated = allocations.remove(job);
+        if (allocated != null) {
+            remainingIterations += allocated;
+        }
         queue.remove(job);
     }
 
@@ -82,13 +98,20 @@ public final class PathfindingBudget {
         if (job == null || job.isCancelled() || requested == 0)
             return 0;
         ensureTick();
+        reclaimInactive();
+        Integer allocated = allocations.remove(job);
+        if (!job.isActive()) {
+            if (allocated != null) {
+                remainingIterations += allocated;
+            }
+            return 0;
+        }
         if (requested < 0) {
             requested = sliceLimit.getAsInt();
             if (requested <= 0) {
                 requested = remainingIterations;
             }
         }
-        Integer allocated = allocations.remove(job);
         if (allocated != null) {
             int grant = Math.min(requested, allocated);
             usedIterations += grant;
@@ -110,6 +133,18 @@ public final class PathfindingBudget {
 
     public synchronized boolean isQueued(Job job) {
         return queue.contains(job);
+    }
+
+    public synchronized void reclaimInactive() {
+        Iterator<Map.Entry<Job, Integer>> iterator = allocations.entrySet().iterator();
+        while (iterator.hasNext()) {
+            Map.Entry<Job, Integer> entry = iterator.next();
+            Job job = entry.getKey();
+            if (job.isCancelled() || !job.isActive()) {
+                remainingIterations += entry.getValue();
+                iterator.remove();
+            }
+        }
     }
 
     public synchronized void register(Job job) {
@@ -138,6 +173,7 @@ public final class PathfindingBudget {
 
     public synchronized boolean tryAcquireAsyncSlot() {
         ensureTick();
+        reclaimInactive();
         if (remainingAsyncSlots <= 0)
             return false;
         remainingAsyncSlots--;
@@ -147,6 +183,7 @@ public final class PathfindingBudget {
 
     public synchronized boolean tryAcquireRepath() {
         ensureTick();
+        reclaimInactive();
         if (remainingRepaths <= 0)
             return false;
         remainingRepaths--;
@@ -167,7 +204,7 @@ public final class PathfindingBudget {
             Job job = queue.removeFirst();
             if (job.isCancelled())
                 continue;
-            if (remainingIterations <= 0) {
+            if (!job.isActive() || remainingIterations <= 0) {
                 unserved.addLast(job);
                 continue;
             }
@@ -222,6 +259,43 @@ public final class PathfindingBudget {
     }
 
     private static long defaultTick() {
-        return System.nanoTime() / 50_000_000L;
+        Long paperTick = paperCurrentTick();
+        if (paperTick != null) {
+            return paperTick;
+        }
+        try {
+            List<World> worlds = Bukkit.getWorlds();
+            if (worlds != null && !worlds.isEmpty()) {
+                return worlds.get(0).getGameTime();
+            }
+        } catch (Throwable ignored) {
+        }
+        return 0L;
     }
+
+    private static Long paperCurrentTick() {
+        if (!PAPER_TICK_RESOLVED) {
+            synchronized (PathfindingBudget.class) {
+                if (!PAPER_TICK_RESOLVED) {
+                    try {
+                        PAPER_TICK_METHOD = Bukkit.class.getMethod("getCurrentTick");
+                    } catch (Throwable ignored) {
+                        PAPER_TICK_METHOD = null;
+                    }
+                    PAPER_TICK_RESOLVED = true;
+                }
+            }
+        }
+        if (PAPER_TICK_METHOD == null)
+            return null;
+        try {
+            Object value = PAPER_TICK_METHOD.invoke(null);
+            return value instanceof Number ? ((Number) value).longValue() : null;
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    private static volatile Method PAPER_TICK_METHOD;
+    private static volatile boolean PAPER_TICK_RESOLVED;
 }
