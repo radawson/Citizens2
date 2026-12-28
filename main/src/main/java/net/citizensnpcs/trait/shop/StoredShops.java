@@ -10,7 +10,6 @@ import net.citizensnpcs.api.persistence.Persist;
 import net.citizensnpcs.api.persistence.PersistenceLoader;
 import net.citizensnpcs.api.util.Messaging;
 import net.citizensnpcs.api.util.Storage;
-import net.citizensnpcs.api.util.YamlStorage;
 import net.citizensnpcs.trait.ShopTrait.NPCShop;
 
 public class StoredShops {
@@ -20,7 +19,7 @@ public class StoredShops {
     public Map<String, NPCShop> npcShops = new HashMap<>();
     private final Storage storage;
 
-    public StoredShops(YamlStorage storage) {
+    public StoredShops(Storage storage) {
         this.storage = storage;
     }
 

@@ -32,6 +32,8 @@ import net.citizensnpcs.api.astar.Plan;
 import net.citizensnpcs.api.command.CommandContext;
 import net.citizensnpcs.api.command.CommandMessages;
 import net.citizensnpcs.api.npc.NPC;
+import net.citizensnpcs.api.npc.NPCBehaviorChannel;
+import net.citizensnpcs.npc.CitizensNPCBehaviorService;
 import net.citizensnpcs.api.persistence.PersistenceLoader;
 import net.citizensnpcs.api.util.DataKey;
 import net.citizensnpcs.api.util.Messaging;
@@ -391,7 +393,8 @@ public class GuidedWaypointProvider implements EnumerableWaypointProvider {
 
         @Override
         public boolean shouldExecute() {
-            if (paused || destinations.size() == 0 || !npc.isSpawned() || npc.getNavigator().isNavigating())
+            if (paused || destinations.size() == 0 || !npc.isSpawned() || npc.getNavigator().isNavigating()
+                    || CitizensNPCBehaviorService.isChannelHeld(npc, NPCBehaviorChannel.MOVEMENT))
                 return false;
 
             target = destinations.get(Util.getFastRandom().nextInt(destinations.size()));

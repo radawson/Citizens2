@@ -5,8 +5,6 @@ import java.util.List;
 
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
-import org.bukkit.event.EventHandler;
-import org.bukkit.event.world.WorldLoadEvent;
 
 import net.citizensnpcs.api.exception.NPCLoadException;
 import net.citizensnpcs.api.trait.Trait;
@@ -33,15 +31,6 @@ public class Anchors extends Trait {
             return false;
         anchors.add(newAnchor);
         return true;
-    }
-
-    @EventHandler
-    private void checkWorld(WorldLoadEvent event) {
-        for (Anchor anchor : anchors) {
-            if (!anchor.isLoaded()) {
-                anchor.load();
-            }
-        }
     }
 
     public Anchor getAnchor(String name) {

@@ -10,8 +10,6 @@ import org.bukkit.entity.Entity;
 import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Vehicle;
-import org.bukkit.event.EventHandler;
-import org.bukkit.event.EventPriority;
 import org.bukkit.event.block.Action;
 import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.util.Vector;
@@ -78,12 +76,14 @@ public class Controllable extends Trait {
         return true;
     }
 
-    @EventHandler(priority = EventPriority.MONITOR)
-    private void onPlayerInteract(PlayerInteractEvent event) {
+    /**
+     * Handles rider interaction. Invoked from the shared trait event bridge.
+     */
+    public void handleMountedInteract(PlayerInteractEvent event) {
         if (!enabled)
             return;
         Action performed = event.getAction();
-        if (!NMS.getPassengers(npc.getEntity()).contains(event.getPlayer()))
+        if (!npc.isSpawned() || !NMS.getPassengers(npc.getEntity()).contains(event.getPlayer()))
             return;
         switch (performed) {
             case RIGHT_CLICK_BLOCK:

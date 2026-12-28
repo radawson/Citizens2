@@ -47,6 +47,8 @@ import net.citizensnpcs.api.util.DataKey;
 import net.citizensnpcs.api.util.Messaging;
 import net.citizensnpcs.api.util.SpigotUtil;
 import net.citizensnpcs.api.util.schedulers.SchedulerRunnable;
+import net.citizensnpcs.api.npc.MetadataStore;
+import net.citizensnpcs.api.npc.NPCBehaviorChannel;
 import net.citizensnpcs.npc.ai.CitizensNavigator;
 import net.citizensnpcs.npc.skin.SkinnableEntity;
 import net.citizensnpcs.trait.AttributeTrait;
@@ -68,8 +70,17 @@ import net.citizensnpcs.util.Util;
 
 public class CitizensNPC extends AbstractNPC {
     private EntityController entityController;
+    private Boolean lastAggressive;
+    private Boolean lastCanPickupItems;
+    private String lastCustomNameVisibility;
+    private Boolean lastGlowing;
+    private Double lastKnockbackResistance;
+    private Boolean lastNoPhysics;
+    private Boolean lastSilent;
     private final CitizensNavigator navigator = new CitizensNavigator(this);
+    private TrackingMetadataStore trackingData;
     private int updateCounter = 0;
+    private int updateTicks = 0;
 
     public CitizensNPC(UUID uuid, int id, String name, EntityController controller, NPCRegistry registry,
             CitizensPlugin plugin) {
@@ -413,6 +424,7 @@ public class CitizensNPC extends AbstractNPC {
                     updateCustomName();
                     updateCustomNameVisibility();
                     updateScoreboard();
+                    resetAppliedState();
 
                     Messaging.debug("Spawned", CitizensNPC.this, "SpawnReason." + reason);
                     cancel.run();
@@ -443,6 +455,8 @@ public class CitizensNPC extends AbstractNPC {
         if (event.isCancelled())
             return;
 
+        boolean privateDelivery = CitizensNPCSpeechService.isPrivate();
+
         // chat to the world with CHAT_FORMAT and CHAT_RANGE settings
         if (!context.hasRecipients()) {
             String text = Setting.CHAT_FORMAT.asString().replace("<text>", context.getMessage());
@@ -457,7 +471,7 @@ public class CitizensNPC extends AbstractNPC {
                 targetName = talkable.getName();
             }
             // Check if bystanders hear targeted chat
-            if (!Setting.CHAT_BYSTANDERS_HEAR_TARGETED_CHAT.asBoolean())
+            if (privateDelivery || !Setting.CHAT_BYSTANDERS_HEAR_TARGETED_CHAT.asBoolean())
                 return;
             // Format message with config setting and send to bystanders
             String bystanderText = Setting.CHAT_FORMAT_TO_BYSTANDERS.asString().replace("<target>", targetName)
@@ -472,7 +486,7 @@ public class CitizensNPC extends AbstractNPC {
                 talkable.talkTo(context, text);
                 targetNames.add(talkable.getName());
             }
-            if (!Setting.CHAT_BYSTANDERS_HEAR_TARGETED_CHAT.asBoolean())
+            if (privateDelivery || !Setting.CHAT_BYSTANDERS_HEAR_TARGETED_CHAT.asBoolean())
                 return;
             String targets = "";
             int max = Setting.CHAT_MAX_NUMBER_OF_TARGETS.asInt();
@@ -580,17 +594,34 @@ public class CitizensNPC extends AbstractNPC {
                     NMS.trySwim(getEntity());
                 }
             }
+            boolean refreshAppearance = updateTicks % 20 == 0;
             if (SUPPORT_GLOWING && data().has(NPC.Metadata.GLOWING)) {
-                getEntity().setGlowing(data().get(NPC.Metadata.GLOWING, false));
+                boolean glowing = data().get(NPC.Metadata.GLOWING, false);
+                if (refreshAppearance || lastGlowing == null || lastGlowing.booleanValue() != glowing) {
+                    getEntity().setGlowing(glowing);
+                    lastGlowing = glowing;
+                }
             }
             if (SUPPORT_SILENT && data().has(NPC.Metadata.SILENT)) {
-                getEntity().setSilent(data().get(NPC.Metadata.SILENT, false));
+                boolean silent = data().get(NPC.Metadata.SILENT, false);
+                if (refreshAppearance || lastSilent == null || lastSilent.booleanValue() != silent) {
+                    getEntity().setSilent(silent);
+                    lastSilent = silent;
+                }
             }
             if (data().has(NPC.Metadata.NO_PHYSICS)) {
-                NMS.setNoPhysics(getEntity(), data().<Boolean> get(NPC.Metadata.NO_PHYSICS));
+                boolean noPhysics = data().<Boolean> get(NPC.Metadata.NO_PHYSICS);
+                if (refreshAppearance || lastNoPhysics == null || lastNoPhysics.booleanValue() != noPhysics) {
+                    NMS.setNoPhysics(getEntity(), noPhysics);
+                    lastNoPhysics = noPhysics;
+                }
             }
             if (data().has(NPC.Metadata.AGGRESSIVE)) {
-                NMS.setAggressive(getEntity(), data().get(NPC.Metadata.AGGRESSIVE, false));
+                boolean aggressive = data().get(NPC.Metadata.AGGRESSIVE, false);
+                if (refreshAppearance || lastAggressive == null || lastAggressive.booleanValue() != aggressive) {
+                    NMS.setAggressive(getEntity(), aggressive);
+                    lastAggressive = aggressive;
+                }
             }
             boolean isLiving = getEntity() instanceof LivingEntity;
             if (isUpdating(NPCUpdate.PACKET)) {
@@ -605,18 +636,33 @@ public class CitizensNPC extends AbstractNPC {
                 if (!SUPPORT_ATTRIBUTES || !hasTrait(AttributeTrait.class)
                         || !getTraitNullable(AttributeTrait.class).hasAttribute(SpigotUtil.getRegistryValue(
                                 Registry.ATTRIBUTE, "generic.knockback_resistance", "knockback_resistance"))) {
-                    NMS.setKnockbackResistance((LivingEntity) getEntity(), isProtected() ? 1D : 0D);
+                    double resistance = isProtected() ? 1D : 0D;
+                    if (refreshAppearance || lastKnockbackResistance == null
+                            || lastKnockbackResistance.doubleValue() != resistance) {
+                        NMS.setKnockbackResistance((LivingEntity) getEntity(), resistance);
+                        lastKnockbackResistance = resistance;
+                    }
                 }
                 if (SUPPORT_PICKUP_ITEMS) {
-                    ((LivingEntity) getEntity()).setCanPickupItems(data().get(NPC.Metadata.PICKUP_ITEMS, false));
+                    boolean pickup = data().get(NPC.Metadata.PICKUP_ITEMS, false);
+                    if (refreshAppearance || lastCanPickupItems == null
+                            || lastCanPickupItems.booleanValue() != pickup) {
+                        ((LivingEntity) getEntity()).setCanPickupItems(pickup);
+                        lastCanPickupItems = pickup;
+                    }
                 }
                 if (getEntity() instanceof Player) {
                     updateUsingItemState((Player) getEntity());
                 }
             }
+            if (CitizensNPCBehaviorService.isChannelHeld(this, NPCBehaviorChannel.MOVEMENT)
+                    && !navigator.isPaused()) {
+                navigator.setPaused(true);
+            }
             navigator.run();
 
             updateCounter++;
+            updateTicks++;
         } catch (Exception ex) {
             Throwable error = Throwables.getRootCause(ex);
             Messaging.logTr(Messages.EXCEPTION_UPDATING_NPC, getId(), error.getMessage());
@@ -638,6 +684,25 @@ public class CitizensNPC extends AbstractNPC {
         }
     }
 
+    @Override
+    public MetadataStore data() {
+        if (trackingData == null) {
+            trackingData = new TrackingMetadataStore(super.data(), this);
+        }
+        return trackingData;
+    }
+
+    private void resetAppliedState() {
+        lastAggressive = null;
+        lastCanPickupItems = null;
+        lastCustomNameVisibility = null;
+        lastGlowing = null;
+        lastKnockbackResistance = null;
+        lastNoPhysics = null;
+        lastSilent = null;
+        updateTicks = 0;
+    }
+
     private void updateCustomNameVisibility() {
         if (!isSpawned())
             return;
@@ -645,6 +710,9 @@ public class CitizensNPC extends AbstractNPC {
         if (requiresNameHologram() || getName().isEmpty()) {
             nameplateVisible = "false";
         }
+        if (nameplateVisible.equals(lastCustomNameVisibility) && updateTicks % 20 != 0)
+            return;
+        lastCustomNameVisibility = nameplateVisible;
         if (nameplateVisible.equals("true") || nameplateVisible.equals("hover")) {
             updateCustomName();
         }

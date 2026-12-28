@@ -27,6 +27,7 @@ import com.google.common.collect.Sets;
 import net.citizensnpcs.Settings.Setting;
 import net.citizensnpcs.api.CitizensAPI;
 import net.citizensnpcs.api.npc.NPC;
+import net.citizensnpcs.api.npc.NPCRegistry;
 import net.citizensnpcs.api.util.Messaging;
 import net.citizensnpcs.api.util.schedulers.SchedulerRunnable;
 import net.citizensnpcs.util.Util;
@@ -94,7 +95,7 @@ public class SkinUpdateTracker {
     private List<SkinnableEntity> getNearbyNPCs(Player player, boolean reset, boolean checkFov) {
         List<SkinnableEntity> results = new ArrayList<>();
         PlayerTracker tracker = getTracker(player, reset);
-        for (NPC npc : getAllNPCs()) {
+        for (NPC npc : getCandidateNPCs(player)) {
             SkinnableEntity skinnable = getSkinnable(npc);
             // if checking field of view, don't add skins that have already been updated for FOV
             if (skinnable == null || checkFov && tracker.fovVisibleSkins.contains(skinnable))
@@ -105,6 +106,27 @@ public class SkinUpdateTracker {
             }
         }
         return results;
+    }
+
+    private Iterable<NPC> getCandidateNPCs(Player player) {
+        Location location = player.getLocation();
+        double range = Setting.NPC_SKIN_VIEW_DISTANCE.asInt() + 8;
+        List<NPC> candidates = new ArrayList<>();
+        if (CitizensAPI.getLocationLookup() != null && location.getWorld() != null) {
+            for (NPC npc : CitizensAPI.getLocationLookup().getNearbyNPCs(location, range)) {
+                candidates.add(npc);
+            }
+            NPCRegistry defaultRegistry = CitizensAPI.getNPCRegistry();
+            for (NPCRegistry registry : CitizensAPI.getNPCRegistries()) {
+                if (registry == null || registry == defaultRegistry)
+                    continue;
+                for (NPC npc : registry) {
+                    candidates.add(npc);
+                }
+            }
+            return candidates;
+        }
+        return getAllNPCs();
     }
 
     // get all navigating skinnable NPC's within the players FOV that have not been "seen" yet
@@ -259,7 +281,9 @@ public class SkinUpdateTracker {
         double viewDistance = skinnable.getNPC().data().get(NPC.Metadata.TRACKING_RANGE,
                 Setting.NPC_SKIN_VIEW_DISTANCE.asInt());
         Location location = entity.getLocation();
-        List<Player> players = entity.getWorld().getPlayers();
+        Iterable<Player> players = CitizensAPI.getLocationLookup() != null
+                ? CitizensAPI.getLocationLookup().getNearbyPlayers(location, viewDistance)
+                : entity.getWorld().getPlayers();
         for (Player player : players) {
             if (player.hasMetadata("NPC"))
                 continue;
