@@ -459,6 +459,8 @@ public class CitizensNPC extends AbstractNPC {
 
         // chat to the world with CHAT_FORMAT and CHAT_RANGE settings
         if (!context.hasRecipients()) {
+            if (privateDelivery)
+                return;
             String text = Setting.CHAT_FORMAT.asString().replace("<text>", context.getMessage());
             talkToBystanders(this, text, context);
             return;
@@ -658,6 +660,7 @@ public class CitizensNPC extends AbstractNPC {
             if (CitizensNPCBehaviorService.isChannelHeld(this, NPCBehaviorChannel.MOVEMENT)
                     && !navigator.isPaused()) {
                 navigator.setPaused(true);
+                CitizensNPCBehaviorService.markPausedByLease(this);
             }
             navigator.run();
 

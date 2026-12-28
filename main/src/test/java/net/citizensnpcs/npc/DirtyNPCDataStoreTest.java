@@ -4,7 +4,6 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -37,13 +36,13 @@ public class DirtyNPCDataStoreTest {
     }
 
     @Test
-    public void skipsCleanDespawnedNPC() {
+    public void storesCleanDespawnedNPC() {
         NPC npc = npc(false, location(1, 64, 1));
         tracker.markClean(npc);
 
         store.store(npc);
 
-        verify(delegate, never()).store(npc);
+        verify(delegate, times(1)).store(npc);
     }
 
     @Test

@@ -88,6 +88,8 @@ public class FollowTrait extends Trait {
      * Protects the followed entity. Invoked from the shared trait event bridge.
      */
     public void handleProtectedDamage(Entity damaged, Entity damager) {
+        if (CitizensNPCBehaviorService.isChannelHeld(npc, NPCBehaviorChannel.MOVEMENT))
+            return;
         if (isActive() && protect && damaged.equals(entity) && damager != null) {
             npc.getNavigator().setTarget(damager, true);
         }

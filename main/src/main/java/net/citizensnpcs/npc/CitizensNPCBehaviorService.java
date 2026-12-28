@@ -4,6 +4,7 @@ import java.util.EnumMap;
 import java.util.Iterator;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -18,6 +19,7 @@ public class CitizensNPCBehaviorService implements NPCBehaviorService {
     private static volatile CitizensNPCBehaviorService INSTANCE;
 
     private final Map<UUID, EnumMap<NPCBehaviorChannel, Lease>> leases = new ConcurrentHashMap<>();
+    private final Set<UUID> pausedByLease = ConcurrentHashMap.newKeySet();
 
     public CitizensNPCBehaviorService() {
         INSTANCE = this;
@@ -32,6 +34,13 @@ public class CitizensNPCBehaviorService implements NPCBehaviorService {
         return service != null && service.isHeld(npc, channel);
     }
 
+    public static void markPausedByLease(NPC npc) {
+        CitizensNPCBehaviorService service = INSTANCE;
+        if (service != null && npc != null) {
+            service.pausedByLease.add(npc.getUniqueId());
+        }
+    }
+
     @Override
     public synchronized NPCBehaviorLease acquire(NPC npc, NPCBehaviorChannel channel, Plugin owner) {
         Objects.requireNonNull(npc, "npc");
@@ -44,15 +53,13 @@ public class CitizensNPCBehaviorService implements NPCBehaviorService {
         Lease lease = new Lease(npc, channel, owner);
         npcLeases.put(channel, lease);
         if (channel == NPCBehaviorChannel.MOVEMENT || channel == NPCBehaviorChannel.SCENE) {
-            if (npc.isSpawned() && npc.getNavigator().isNavigating()) {
-                npc.getNavigator().setPaused(true);
-            }
+            pauseForLease(npc);
         }
         return lease;
     }
 
     @Override
-    public boolean isHeld(NPC npc, NPCBehaviorChannel channel) {
+    public synchronized boolean isHeld(NPC npc, NPCBehaviorChannel channel) {
         if (npc == null || channel == null)
             return false;
         EnumMap<NPCBehaviorChannel, Lease> npcLeases = leases.get(npc.getUniqueId());
@@ -69,7 +76,7 @@ public class CitizensNPCBehaviorService implements NPCBehaviorService {
     }
 
     @Override
-    public NPCBehaviorLease getLease(NPC npc, NPCBehaviorChannel channel) {
+    public synchronized NPCBehaviorLease getLease(NPC npc, NPCBehaviorChannel channel) {
         if (npc == null || channel == null)
             return null;
         EnumMap<NPCBehaviorChannel, Lease> npcLeases = leases.get(npc.getUniqueId());
@@ -98,14 +105,27 @@ public class CitizensNPCBehaviorService implements NPCBehaviorService {
         if (npc == null)
             return;
         EnumMap<NPCBehaviorChannel, Lease> npcLeases = leases.remove(npc.getUniqueId());
-        if (npcLeases == null)
-            return;
-        for (Lease lease : npcLeases.values()) {
-            if (lease != null) {
-                lease.active = false;
+        if (npcLeases != null) {
+            for (Lease lease : npcLeases.values()) {
+                if (lease != null) {
+                    lease.active = false;
+                }
             }
         }
-        if (npc.isSpawned() && npc.getNavigator().isPaused()) {
+        unpauseIfOwned(npc);
+    }
+
+    private void pauseForLease(NPC npc) {
+        if (!npc.isSpawned() || npc.getNavigator().isPaused())
+            return;
+        npc.getNavigator().setPaused(true);
+        pausedByLease.add(npc.getUniqueId());
+    }
+
+    private void unpauseIfOwned(NPC npc) {
+        if (npc == null || !pausedByLease.remove(npc.getUniqueId()))
+            return;
+        if (npc.isSpawned() && npc.getNavigator().isPaused() && !isHeld(npc, NPCBehaviorChannel.MOVEMENT)) {
             npc.getNavigator().setPaused(false);
         }
     }
@@ -158,23 +178,24 @@ public class CitizensNPCBehaviorService implements NPCBehaviorService {
         }
 
         @Override
-        public synchronized void close() {
-            if (!active)
-                return;
-            active = false;
-            EnumMap<NPCBehaviorChannel, Lease> npcLeases = leases.get(npc.getUniqueId());
-            if (npcLeases != null) {
-                Lease current = npcLeases.get(channel);
-                if (current == this) {
-                    npcLeases.remove(channel);
+        public void close() {
+            synchronized (CitizensNPCBehaviorService.this) {
+                if (!active)
+                    return;
+                active = false;
+                EnumMap<NPCBehaviorChannel, Lease> npcLeases = leases.get(npc.getUniqueId());
+                if (npcLeases != null) {
+                    Lease current = npcLeases.get(channel);
+                    if (current == this) {
+                        npcLeases.remove(channel);
+                    }
+                    if (npcLeases.isEmpty()) {
+                        leases.remove(npc.getUniqueId());
+                    }
                 }
-                if (npcLeases.isEmpty()) {
-                    leases.remove(npc.getUniqueId());
+                if (channel == NPCBehaviorChannel.MOVEMENT || channel == NPCBehaviorChannel.SCENE) {
+                    unpauseIfOwned(npc);
                 }
-            }
-            if ((channel == NPCBehaviorChannel.MOVEMENT || channel == NPCBehaviorChannel.SCENE) && npc.isSpawned()
-                    && npc.getNavigator().isPaused() && !isHeld(npc, NPCBehaviorChannel.MOVEMENT)) {
-                npc.getNavigator().setPaused(false);
             }
         }
     }

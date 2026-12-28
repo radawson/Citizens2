@@ -110,13 +110,24 @@ public class SkinUpdateTracker {
 
     private Iterable<NPC> getCandidateNPCs(Player player) {
         Location location = player.getLocation();
-        double range = Setting.NPC_SKIN_VIEW_DISTANCE.asInt() + 8;
+        double defaultRange = Setting.NPC_SKIN_VIEW_DISTANCE.asInt();
+        double range = defaultRange + 8;
         List<NPC> candidates = new ArrayList<>();
         if (CitizensAPI.getLocationLookup() != null && location.getWorld() != null) {
             for (NPC npc : CitizensAPI.getLocationLookup().getNearbyNPCs(location, range)) {
                 candidates.add(npc);
             }
             NPCRegistry defaultRegistry = CitizensAPI.getNPCRegistry();
+            if (defaultRegistry != null) {
+                for (NPC npc : defaultRegistry) {
+                    if (npc == null || candidates.contains(npc))
+                        continue;
+                    double trackingRange = npc.data().get(NPC.Metadata.TRACKING_RANGE, defaultRange);
+                    if (trackingRange + 8 > range) {
+                        candidates.add(npc);
+                    }
+                }
+            }
             for (NPCRegistry registry : CitizensAPI.getNPCRegistries()) {
                 if (registry == null || registry == defaultRegistry)
                     continue;

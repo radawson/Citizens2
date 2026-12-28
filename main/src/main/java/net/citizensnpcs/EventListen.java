@@ -793,6 +793,11 @@ public class EventListen implements Listener {
 
     @EventHandler
     public void onPluginDisable(PluginDisableEvent event) {
+        net.citizensnpcs.npc.CitizensNPCBehaviorService behaviorService = net.citizensnpcs.npc.CitizensNPCBehaviorService
+                .get();
+        if (behaviorService != null) {
+            behaviorService.releaseAll(event.getPlugin());
+        }
         // hack: Spigot now unloads plugin classes on disable in reverse order so prefer unloading at the start of
         // plugin disable cycle
         PluginDescriptionFile file = event.getPlugin().getDescription();

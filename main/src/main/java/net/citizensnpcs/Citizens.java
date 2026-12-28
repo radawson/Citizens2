@@ -685,6 +685,9 @@ public class Citizens extends JavaPlugin implements CitizensPlugin {
             if (written.compareAndSet(false, true)) {
                 synchronized (store) {
                     store.saveToDisk();
+                    if (store instanceof DirtyNPCDataStore) {
+                        ((DirtyNPCDataStore) store).getTracker().setForceAll(false);
+                    }
                 }
             }
         };

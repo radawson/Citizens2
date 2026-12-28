@@ -5,7 +5,8 @@ import net.citizensnpcs.api.npc.NPCDataStore;
 import net.citizensnpcs.api.npc.NPCRegistry;
 
 /**
- * {@link NPCDataStore} wrapper that skips re-serializing NPCs whose persisted state has not changed.
+ * {@link NPCDataStore} wrapper that records dirty state for each NPC. Every NPC is still stored on save because trait
+ * and command mutations cannot be observed completely; skipping a clean-looking NPC would drop those edits.
  */
 public class DirtyNPCDataStore implements NPCDataStore {
     private final NPCDataStore delegate;
@@ -69,8 +70,6 @@ public class DirtyNPCDataStore implements NPCDataStore {
 
     @Override
     public void store(NPC npc) {
-        if (npc != null && !npc.isSpawned() && !tracker.shouldStore(npc))
-            return;
         delegate.store(npc);
         tracker.markClean(npc);
     }

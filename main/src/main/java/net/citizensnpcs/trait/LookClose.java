@@ -290,6 +290,10 @@ public class LookClose extends Trait {
             return;
         }
         if (CitizensNPCBehaviorService.isChannelHeld(npc, NPCBehaviorChannel.LOOK)) {
+            if (lookingAt != null && npc.getNavigator().isPaused()
+                    && !CitizensNPCBehaviorService.isChannelHeld(npc, NPCBehaviorChannel.MOVEMENT)) {
+                npc.getNavigator().setPaused(false);
+            }
             lookingAt = null;
             return;
         }
@@ -409,6 +413,8 @@ public class LookClose extends Trait {
     }
 
     private boolean shouldRefreshTarget() {
+        if (perPlayer)
+            return true;
         if (lookingAt != null)
             return ((npc.getId() + t) & 1) == 0;
         int interval = 4;
