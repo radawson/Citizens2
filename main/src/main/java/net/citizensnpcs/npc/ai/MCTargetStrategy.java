@@ -70,7 +70,18 @@ public class MCTargetStrategy implements PathStrategy, EntityTarget {
     }
 
     boolean hasStartedPath() {
-        return pathStarted;
+        return pathStarted && !isComputingCitizensPath();
+    }
+
+    private boolean isComputingCitizensPath() {
+        TargetNavigator navigator = targetNavigator;
+        if (navigator instanceof StraightLineTargeter) {
+            StraightLineTargeter straight = (StraightLineTargeter) navigator;
+            if (straight.active != null)
+                return false;
+            navigator = straight.fallback;
+        }
+        return navigator instanceof AStarTargeter && navigator.getPath() == null;
     }
 
     @Override

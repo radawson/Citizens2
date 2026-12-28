@@ -216,7 +216,10 @@ public class CitizensNavigator implements Navigator, Runnable {
             stopNavigating(CancelReason.STUCK);
             return;
         }
-        if (!awaitingPathStart() && updateStationaryStatus())
+        if (awaitingPathStart()) {
+            if (cancelIfBelowSafeHeight())
+                return;
+        } else if (updateStationaryStatus())
             return;
 
         updatePathfindingRange();
@@ -325,6 +328,9 @@ public class CitizensNavigator implements Navigator, Runnable {
             NMS.cancelMoveDestination(npc.getEntity());
         }
         this.paused = paused;
+        if (paused) {
+            PathfindingBudget.get().reclaimInactive();
+        }
     }
 
     @Override
@@ -550,15 +556,24 @@ public class CitizensNavigator implements Navigator, Runnable {
         return false;
     }
 
-    private boolean updateStationaryStatus() {
+    private boolean cancelIfBelowSafeHeight() {
         if (localParams.stationaryTicks() < 0)
             return false;
-
         Location current = npc.getEntity().getLocation();
         if (!SpigotUtil.checkYSafe(current.getY(), current.getWorld())) {
             stopNavigating(CancelReason.STUCK);
             return true;
         }
+        return false;
+    }
+
+    private boolean updateStationaryStatus() {
+        if (cancelIfBelowSafeHeight())
+            return true;
+        if (localParams.stationaryTicks() < 0)
+            return false;
+
+        Location current = npc.getEntity().getLocation();
         if (lastX == current.getBlockX() && lastY == current.getBlockY() && lastZ == current.getBlockZ()) {
             if (++stationaryTicks >= localParams.stationaryTicks()) {
                 stopNavigating(CancelReason.STUCK);

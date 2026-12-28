@@ -87,7 +87,10 @@ public final class PathfindingBudget {
     public synchronized void cancel(Job job) {
         if (job == null)
             return;
-        allocations.remove(job);
+        Integer allocated = allocations.remove(job);
+        if (allocated != null) {
+            remainingIterations += allocated;
+        }
         queue.remove(job);
     }
 
@@ -95,6 +98,7 @@ public final class PathfindingBudget {
         if (job == null || job.isCancelled() || requested == 0)
             return 0;
         ensureTick();
+        reclaimInactive();
         Integer allocated = allocations.remove(job);
         if (!job.isActive()) {
             if (allocated != null) {
@@ -131,6 +135,18 @@ public final class PathfindingBudget {
         return queue.contains(job);
     }
 
+    public synchronized void reclaimInactive() {
+        Iterator<Map.Entry<Job, Integer>> iterator = allocations.entrySet().iterator();
+        while (iterator.hasNext()) {
+            Map.Entry<Job, Integer> entry = iterator.next();
+            Job job = entry.getKey();
+            if (job.isCancelled() || !job.isActive()) {
+                remainingIterations += entry.getValue();
+                iterator.remove();
+            }
+        }
+    }
+
     public synchronized void register(Job job) {
         if (job == null || job.isCancelled())
             return;
@@ -157,6 +173,7 @@ public final class PathfindingBudget {
 
     public synchronized boolean tryAcquireAsyncSlot() {
         ensureTick();
+        reclaimInactive();
         if (remainingAsyncSlots <= 0)
             return false;
         remainingAsyncSlots--;
@@ -166,6 +183,7 @@ public final class PathfindingBudget {
 
     public synchronized boolean tryAcquireRepath() {
         ensureTick();
+        reclaimInactive();
         if (remainingRepaths <= 0)
             return false;
         remainingRepaths--;

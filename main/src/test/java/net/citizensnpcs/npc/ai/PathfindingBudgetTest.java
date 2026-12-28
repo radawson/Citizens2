@@ -124,6 +124,24 @@ public class PathfindingBudgetTest {
     }
 
     @Test
+    public void midTickPauseRefundsReservedSlice() {
+        budget = new PathfindingBudget(() -> 4, () -> 4, () -> 8, () -> 1, tick::get);
+        budget.beginTick();
+        TestJob first = new TestJob();
+        TestJob second = new TestJob();
+        budget.register(first);
+        budget.register(second);
+
+        tick.incrementAndGet();
+        budget.beginTick();
+        first.active.set(false);
+        budget.reclaimInactive();
+        assertEquals(4, budget.grantIterations(second, 4));
+        assertEquals(4, budget.usedIterations());
+        assertTrue(budget.isQueued(first));
+    }
+
+    @Test
     public void sameTickIdDoesNotResetBudget() {
         TestJob job = new TestJob();
         budget.register(job);
