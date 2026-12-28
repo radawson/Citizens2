@@ -43,6 +43,10 @@ public class MCNavigationStrategy extends AbstractPathStrategy {
         navigator = NMS.getTargetNavigator(entity, target, params);
     }
 
+    boolean hasStartedPath() {
+        return pathStarted;
+    }
+
     @Override
     public Location getCurrentDestination() {
         Location dest = NMS.getDestination(entity);

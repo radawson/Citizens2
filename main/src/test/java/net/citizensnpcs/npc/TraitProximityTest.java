@@ -5,6 +5,8 @@ import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
 
+import net.citizensnpcs.trait.ForcefieldTrait;
+
 public class TraitProximityTest {
     @Test
     public void nearbyPlayersKeepFullTickRate() {
@@ -33,5 +35,15 @@ public class TraitProximityTest {
         assertTrue(skipped);
         assertFalse(TraitProximity.shouldRunIdleWork(npcId, 1, false, false, interval)
                 && TraitProximity.shouldRunIdleWork(npcId, 2, false, false, interval));
+    }
+
+    @Test
+    public void forcefieldProximityRangeCoversBoxCorners() {
+        double width = 10;
+        double height = 10;
+        double horizontal = width / 1.9;
+        double corner = Math.sqrt(horizontal * horizontal * 2 + height * height);
+        assertTrue(ForcefieldTrait.nearbyPlayerRange(width, height) >= corner);
+        assertTrue(Math.max(width, height) + 1 < corner);
     }
 }

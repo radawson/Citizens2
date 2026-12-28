@@ -106,6 +106,35 @@ public class PathfindingBudgetTest {
     }
 
     @Test
+    public void pausedJobsDoNotReserveBudget() {
+        budget = new PathfindingBudget(() -> 4, () -> 4, () -> 8, () -> 1, tick::get);
+        budget.beginTick();
+        TestJob paused = new TestJob();
+        paused.active.set(false);
+        TestJob active = new TestJob();
+        budget.register(paused);
+        budget.register(active);
+
+        tick.incrementAndGet();
+        budget.beginTick();
+        assertEquals(0, budget.grantIterations(paused, 4));
+        assertEquals(4, budget.grantIterations(active, 4));
+        assertTrue(budget.isQueued(paused));
+        assertEquals(4, budget.usedIterations());
+    }
+
+    @Test
+    public void sameTickIdDoesNotResetBudget() {
+        TestJob job = new TestJob();
+        budget.register(job);
+        assertEquals(4, budget.grantIterations(job, 4));
+        budget.beginTick();
+        assertEquals(4, budget.usedIterations());
+        assertEquals(4, budget.grantIterations(job, 4));
+        assertEquals(8, budget.usedIterations());
+    }
+
+    @Test
     public void budgetedAStarContinuationCompletesPath() {
         AStarMachine<LineNode, LinePlan> machine = AStarMachine.createWithDefaultStorage();
         LineGoal goal = new LineGoal(6);
@@ -131,7 +160,13 @@ public class PathfindingBudgetTest {
     }
 
     private static final class TestJob implements PathfindingBudget.Job {
+        private final AtomicBoolean active = new AtomicBoolean(true);
         private final AtomicBoolean cancelled = new AtomicBoolean();
+
+        @Override
+        public boolean isActive() {
+            return active.get();
+        }
 
         @Override
         public boolean isCancelled() {

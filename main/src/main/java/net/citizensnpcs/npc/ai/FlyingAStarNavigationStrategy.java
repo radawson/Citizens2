@@ -97,6 +97,11 @@ public class FlyingAStarNavigationStrategy extends AbstractPathStrategy implemen
         return cancelled;
     }
 
+    @Override
+    public boolean isActive() {
+        return !cancelled && npc.isSpawned() && npc.getNavigator() != null && !npc.getNavigator().isPaused();
+    }
+
     public void setPlan(Path path) {
         plan = path;
         if (plan == null || plan.isComplete()) {

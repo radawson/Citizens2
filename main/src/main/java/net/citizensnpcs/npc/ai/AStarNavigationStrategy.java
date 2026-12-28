@@ -207,13 +207,18 @@ public class AStarNavigationStrategy extends AbstractPathStrategy {
         }
 
         @Override
+        public boolean isActive() {
+            return !cancelled && npc.isSpawned() && npc.getNavigator() != null && !npc.getNavigator().isPaused();
+        }
+
+        @Override
         public CancelReason tick() {
             if (cancelled)
                 return null;
             if (planner == null) {
                 if (!PathfindingBudget.get().tryAcquireRepath())
                     return null;
-                planner = new AStarPlanner(params, npc.getEntity().getLocation(), destination);
+                planner = new AStarPlanner(npc, params, npc.getEntity().getLocation(), destination);
             }
             return planner.tick();
         }
@@ -224,11 +229,17 @@ public class AStarNavigationStrategy extends AbstractPathStrategy {
         int iterations;
         int iterationsPerTick = Setting.CITIZENS_PATHFINDER_ASTAR_ITERATIONS_PER_TICK.asInt();
         int maxIterations = Setting.CITIZENS_PATHFINDER_MAXIMUM_ASTAR_ITERATIONS.asInt();
+        private final NPC npc;
         NavigatorParameters params;
         Path plan;
         AStarState<VectorNode> state;
 
         public AStarPlanner(NavigatorParameters params, Location from, Location to) {
+            this(null, params, from, to);
+        }
+
+        public AStarPlanner(NPC npc, NavigatorParameters params, Location from, Location to) {
+            this.npc = npc;
             this.params = params;
             params.examiner(new BlockExaminer() {
                 @Override
@@ -264,6 +275,15 @@ public class AStarNavigationStrategy extends AbstractPathStrategy {
         @Override
         public boolean isCancelled() {
             return cancelled;
+        }
+
+        @Override
+        public boolean isActive() {
+            if (cancelled)
+                return false;
+            if (npc == null)
+                return true;
+            return npc.isSpawned() && npc.getNavigator() != null && !npc.getNavigator().isPaused();
         }
 
         @Override
@@ -312,7 +332,7 @@ public class AStarNavigationStrategy extends AbstractPathStrategy {
         private final NPC npc;
         private final NavigatorParameters params;
         private Path path;
-        private boolean slotHeld;
+        private volatile boolean slotHeld;
 
         public AsyncAStarPlanner(NPC npc, Location dest, NavigatorParameters params) {
             this.npc = npc;
@@ -339,7 +359,7 @@ public class AStarNavigationStrategy extends AbstractPathStrategy {
             return path;
         }
 
-        private void releaseSlot() {
+        private synchronized void releaseSlot() {
             if (slotHeld) {
                 PathfindingBudget.get().releaseAsyncSlot();
                 slotHeld = false;
@@ -352,7 +372,7 @@ public class AStarNavigationStrategy extends AbstractPathStrategy {
             if (fallback == null) {
                 if (!npc.isSpawned() || npc.getEntity() == null)
                     return CancelReason.STUCK;
-                fallback = new AStarPlanner(params, npc.getEntity().getLocation(), dest);
+                fallback = new AStarPlanner(npc, params, npc.getEntity().getLocation(), dest);
             }
             CancelReason reason = fallback.tick();
             path = fallback.getPath();
@@ -376,6 +396,7 @@ public class AStarNavigationStrategy extends AbstractPathStrategy {
                 try {
                     future = CitizensAPI.getAsyncChunkCache().findPathAsync(new PathRequest(npc.getEntity().getLocation(),
                             dest, 1, params, Setting.CITIZENS_PATHFINDER_MAXIMUM_ASTAR_ITERATIONS.asInt()));
+                    future.whenComplete((result, error) -> releaseSlot());
                 } catch (Throwable t) {
                     if (Messaging.isDebugging()) {
                         t.printStackTrace();

@@ -26,6 +26,7 @@ public class MCTargetStrategy implements PathStrategy, EntityTarget {
     private final Entity handle;
     private final NPC npc;
     private final NavigatorParameters parameters;
+    private boolean pathStarted;
     private final Entity target;
     private TargetNavigator targetNavigator;
     private int updateCounter = -1;
@@ -66,6 +67,10 @@ public class MCTargetStrategy implements PathStrategy, EntityTarget {
     @Override
     public Iterable<Vector> getPath() {
         return targetNavigator.getPath();
+    }
+
+    boolean hasStartedPath() {
+        return pathStarted;
     }
 
     @Override
@@ -122,10 +127,13 @@ public class MCTargetStrategy implements PathStrategy, EntityTarget {
                 updateCounter = parameters.updatePathRate() + 1;
             } else {
                 targetNavigator.setPath();
+                pathStarted = true;
                 updateCounter = 0;
             }
         }
-        targetNavigator.update();
+        if (pathStarted) {
+            targetNavigator.update();
+        }
 
         NMS.look(handle, target);
         if (aggressive && canAttack()) {
@@ -153,7 +161,7 @@ public class MCTargetStrategy implements PathStrategy, EntityTarget {
 
         @Override
         public Iterable<Vector> getPath() {
-            return strategy.getPath();
+            return strategy == null ? null : strategy.getPath();
         }
 
         @Override
