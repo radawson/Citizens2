@@ -41,13 +41,21 @@ public class ForcefieldTrait extends Trait {
         return width == null ? npc.getEntity().getWidth() : width;
     }
 
+    /**
+     * Sphere radius that covers the forcefield box, including the top corners.
+     */
+    public static double nearbyPlayerRange(double width, double height) {
+        double horizontal = width / 1.9;
+        return Math.hypot(Math.hypot(horizontal, horizontal), height) + 1;
+    }
+
     @Override
     public void run() {
         if (!npc.isSpawned())
             return;
         double height = getHeight();
         double width = getWidth();
-        if (!TraitProximity.hasNearbyPlayers(npc, Math.max(width, height) + 1))
+        if (!TraitProximity.hasNearbyPlayers(npc, nearbyPlayerRange(width, height)))
             return;
         double strength = getStrength();
         Location base = npc.getEntity().getLocation();

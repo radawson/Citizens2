@@ -216,7 +216,7 @@ public class CitizensNavigator implements Navigator, Runnable {
             stopNavigating(CancelReason.STUCK);
             return;
         }
-        if (updateStationaryStatus())
+        if (!awaitingPathStart() && updateStationaryStatus())
             return;
 
         updatePathfindingRange();
@@ -535,6 +535,19 @@ public class CitizensNavigator implements Navigator, Runnable {
 
     private void updatePathfindingRange() {
         NMS.updatePathfindingRange(npc, localParams.range());
+    }
+
+    private boolean awaitingPathStart() {
+        if (executing instanceof AStarNavigationStrategy || executing instanceof FlyingAStarNavigationStrategy) {
+            return executing.getPath() == null;
+        }
+        if (executing instanceof MCNavigationStrategy) {
+            return !((MCNavigationStrategy) executing).hasStartedPath();
+        }
+        if (executing instanceof MCTargetStrategy) {
+            return !((MCTargetStrategy) executing).hasStartedPath();
+        }
+        return false;
     }
 
     private boolean updateStationaryStatus() {
