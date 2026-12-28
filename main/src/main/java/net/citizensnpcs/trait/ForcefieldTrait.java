@@ -8,6 +8,7 @@ import net.citizensnpcs.api.CitizensAPI;
 import net.citizensnpcs.api.persistence.Persist;
 import net.citizensnpcs.api.trait.Trait;
 import net.citizensnpcs.api.trait.TraitName;
+import net.citizensnpcs.npc.TraitProximity;
 
 @TraitName("forcefieldtrait")
 public class ForcefieldTrait extends Trait {
@@ -46,6 +47,8 @@ public class ForcefieldTrait extends Trait {
             return;
         double height = getHeight();
         double width = getWidth();
+        if (!TraitProximity.hasNearbyPlayers(npc, Math.max(width, height) + 1))
+            return;
         double strength = getStrength();
         Location base = npc.getEntity().getLocation();
         for (Player player : CitizensAPI.getLocationLookup().getNearbyVisiblePlayers(npc.getEntity(),

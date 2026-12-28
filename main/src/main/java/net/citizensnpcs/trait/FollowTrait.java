@@ -52,10 +52,15 @@ public class FollowTrait extends Trait {
         followingUUID = follow == null ? null : follow.getUniqueId();
         entity = null;
         NPCPersistenceTracker.markDirty(npc);
+        refreshProtectionIndex();
     }
 
     public Entity getFollowing() {
         return entity;
+    }
+
+    public UUID getFollowingUUID() {
+        return followingUUID;
     }
 
     public double getFollowingMargin() {
@@ -71,6 +76,10 @@ public class FollowTrait extends Trait {
 
     public boolean isEnabled() {
         return followingUUID != null;
+    }
+
+    public boolean isProtecting() {
+        return protect;
     }
 
     @Override
@@ -99,6 +108,13 @@ public class FollowTrait extends Trait {
     public void onSpawn() {
         flock = new Flocker(npc, new RadiusNPCFlock(4, 4), new SeparationBehavior(1));
         register();
+    }
+
+    private void refreshProtectionIndex() {
+        net.citizensnpcs.npc.TraitEventBridge bridge = net.citizensnpcs.npc.TraitEventBridge.get();
+        if (bridge != null) {
+            bridge.refreshFollowTrait(this);
+        }
     }
 
     private void register() {
@@ -161,5 +177,6 @@ public class FollowTrait extends Trait {
         this.protect = protect;
         cancelNavigationIfActive();
         NPCPersistenceTracker.markDirty(npc);
+        refreshProtectionIndex();
     }
 }

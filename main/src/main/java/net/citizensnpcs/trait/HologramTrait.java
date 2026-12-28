@@ -56,6 +56,7 @@ import net.citizensnpcs.api.util.MemoryDataKey;
 import net.citizensnpcs.api.util.Messaging;
 import net.citizensnpcs.api.util.Placeholders;
 import net.citizensnpcs.api.util.SpigotUtil;
+import net.citizensnpcs.npc.TraitProximity;
 import net.citizensnpcs.trait.versioned.AreaEffectCloudTrait;
 import net.citizensnpcs.trait.versioned.DisplayTrait;
 import net.citizensnpcs.trait.versioned.TextDisplayTrait;
@@ -80,6 +81,7 @@ public class HologramTrait extends Trait {
     private double lineHeight = -1;
     private final List<HologramLine> lines = new ArrayList<>();
     private HologramLine nameLine;
+    private int proximityTick;
     private final NPCRegistry registry = CitizensAPI.getTemporaryNPCRegistry();
     private int t;
     @Persist
@@ -339,6 +341,11 @@ public class HologramTrait extends Trait {
             onDespawn();
             return;
         }
+        expireTemporaryLines();
+        proximityTick++;
+        double proximity = Math.max(viewRange, TraitProximity.defaultRange());
+        if (lastLoc != null && !TraitProximity.shouldRunIdleWork(npc, proximityTick, proximity))
+            return;
         boolean nameplateVisible = Boolean
                 .parseBoolean(npc.data().<Object> get(NPC.Metadata.NAMEPLATE_VISIBLE, true).toString());
         if (npc.requiresNameHologram()) {
@@ -378,17 +385,21 @@ public class HologramTrait extends Trait {
         }
         for (int i = 0; i < lines.size(); i++) {
             HologramLine line = lines.get(i);
-
-            if (line.ticks > 0 && --line.ticks == 0) {
-                lines.remove(i--).removeNPC();
-                continue;
-            }
             if (updatePosition || line.renderer.getEntities().size() == 0) {
                 offset.y = getHeight(i);
                 line.render(offset);
             }
             if (updateText) {
                 line.setText(line.text);
+            }
+        }
+    }
+
+    private void expireTemporaryLines() {
+        for (int i = 0; i < lines.size(); i++) {
+            HologramLine line = lines.get(i);
+            if (line.ticks > 0 && --line.ticks == 0) {
+                lines.remove(i--).removeNPC();
             }
         }
     }

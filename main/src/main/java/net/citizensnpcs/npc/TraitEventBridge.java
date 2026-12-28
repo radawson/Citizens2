@@ -2,7 +2,9 @@ package net.citizensnpcs.npc;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 import org.bukkit.entity.Entity;
@@ -32,6 +34,7 @@ import net.citizensnpcs.util.Anchor;
 public class TraitEventBridge implements Listener {
     private static volatile TraitEventBridge INSTANCE;
     private final Set<FollowTrait> followTraits = ConcurrentHashMap.newKeySet();
+    private final Map<UUID, Set<FollowTrait>> protectorsByTarget = new ConcurrentHashMap<>();
 
     public TraitEventBridge() {
         INSTANCE = this;
@@ -44,11 +47,34 @@ public class TraitEventBridge implements Listener {
     public void registerFollowTrait(FollowTrait trait) {
         if (trait != null) {
             followTraits.add(trait);
+            refreshFollowTrait(trait);
         }
+    }
+
+    public void refreshFollowTrait(FollowTrait trait) {
+        if (trait == null)
+            return;
+        unindexFollowTrait(trait);
+        if (!trait.isProtecting() || trait.getFollowingUUID() == null)
+            return;
+        protectorsByTarget.computeIfAbsent(trait.getFollowingUUID(), ignored -> ConcurrentHashMap.newKeySet()).add(trait);
     }
 
     public void unregisterFollowTrait(FollowTrait trait) {
         followTraits.remove(trait);
+        unindexFollowTrait(trait);
+    }
+
+    Set<FollowTrait> protectorsOf(UUID target) {
+        Set<FollowTrait> indexed = protectorsByTarget.get(target);
+        return indexed == null ? java.util.Collections.emptySet() : indexed;
+    }
+
+    private void unindexFollowTrait(FollowTrait trait) {
+        for (Set<FollowTrait> indexed : protectorsByTarget.values()) {
+            indexed.remove(trait);
+        }
+        protectorsByTarget.entrySet().removeIf(entry -> entry.getValue().isEmpty());
     }
 
     @EventHandler
@@ -99,7 +125,10 @@ public class TraitEventBridge implements Listener {
                 damager = (Entity) projectile.getShooter();
             }
         }
-        for (FollowTrait trait : followTraits) {
+        Set<FollowTrait> protectors = protectorsByTarget.get(damaged.getUniqueId());
+        if (protectors == null || protectors.isEmpty())
+            return;
+        for (FollowTrait trait : protectors) {
             trait.handleProtectedDamage(damaged, damager);
         }
     }

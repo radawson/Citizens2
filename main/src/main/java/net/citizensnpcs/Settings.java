@@ -111,6 +111,15 @@ public class Settings {
                 "npc.pathfinding.citizens.experimental-jumps", false),
         CITIZENS_PATHFINDER_MAXIMUM_ASTAR_ITERATIONS("The maximum number of blocks to check when pathfinding",
                 "npc.pathfinding.citizens.maximum-search-blocks", 1024),
+        CITIZENS_PATHFINDER_GLOBAL_ASTAR_ITERATIONS_PER_TICK(
+                "Shared Citizens A* iteration budget across all NPCs each server tick.<br>Set to 0 or a negative value to disable the shared cap.",
+                "npc.pathfinding.citizens.global-blocks-per-tick", 2000),
+        CITIZENS_PATHFINDER_GLOBAL_ASYNC_SEARCHES(
+                "Maximum concurrent async Citizens path searches.<br>Set to 0 or a negative value to disable the cap.",
+                "npc.pathfinding.citizens.global-async-searches", 4),
+        CITIZENS_PATHFINDER_ASYNC_FALLBACK(
+                "Fall back to budgeted main-thread A* when async snapshot pathfinding fails or a chunk snapshot is unavailable",
+                "npc.pathfinding.citizens.async-fallback-to-sync", true),
         CITIZENS_PATHFINDER_OPENS_DOORS("Whether to open doors while pathfinding (should close them as well)",
                 "npc.pathfinding.citizens.open-doors", false),
         CONTROLLABLE_GROUND_DIRECTION_MODIFIER("The percentage to increase speed when controlling NPCs on the ground",
@@ -278,6 +287,9 @@ public class Settings {
         PATHFINDER_FALL_DISTANCE(
                 "The default allowed maximum fall distance when pathfinding, set to -1 to use the default value",
                 "npc.pathfinding.allowed-fall-distance", -1),
+        PATHFINDER_GLOBAL_REPATHS_PER_TICK(
+                "Maximum new path searches started across all NPCs each server tick.<br>Set to 0 or a negative value to disable the shared cap.",
+                "npc.pathfinding.global-repaths-per-tick", 8),
         PATHFINDER_TYPE(
                 "The pathfinder type.<br>Valid options are: CITIZENS, CITIZENS_ASYNC or MINECRAFT.<br>CITIZENS_ASYNC is a new option that is faster but requires more than one processor core and more memory.",
                 "npc.pathfinding.pathfinder-type", "MINECRAFT"),
@@ -315,6 +327,11 @@ public class Settings {
         TALK_CLOSE_TO_NPCS("Whether to talk to NPCs (and therefore bystanders) as well as players",
                 "npc.chat.options.talk-to-npcs", true),
         TALK_ITEM("The item filter to talk with", "npc.text.talk-item", "*"),
+        TRAIT_IDLE_TICK_INTERVAL(
+                "How many ticks between idle trait scans when no players are nearby.<br>Navigation, waypoints, and behavior leases still run every tick.",
+                "npc.traits.idle-tick-interval", 10),
+        TRAIT_PROXIMITY_RANGE("Player proximity range in blocks used to keep nearby NPC traits at full tick rate",
+                "npc.traits.proximity-range", 48),
         USE_BOAT_CONTROLS("Whether to change vehicle direction with movement instead of strafe controls",
                 "npc.controllable.use-boat-controls", true),
         USE_SCOREBOARD_TEAMS("npc.defaults.enable-scoreboard-teams", "npc.default.enable-scoreboard-teams", true),
