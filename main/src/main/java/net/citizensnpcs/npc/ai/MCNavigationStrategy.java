@@ -20,6 +20,7 @@ public class MCNavigationStrategy extends AbstractPathStrategy {
     private final Entity entity;
     private final MCNavigator navigator;
     private final NavigatorParameters parameters;
+    private boolean pathStarted;
     private final Location target;
 
     MCNavigationStrategy(NPC npc, Iterable<Vector> path, NavigatorParameters params) {
@@ -80,6 +81,11 @@ public class MCNavigationStrategy extends AbstractPathStrategy {
         }
         if (getCancelReason() != null)
             return true;
+        if (!pathStarted) {
+            if (!PathfindingBudget.get().tryAcquireRepath())
+                return false;
+            pathStarted = true;
+        }
         boolean wasFinished = navigator.update();
         if (parameters.withinMargin(entity.getLocation(), target)) {
             stop();

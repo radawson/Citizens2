@@ -118,8 +118,12 @@ public class MCTargetStrategy implements PathStrategy, EntityTarget {
             stop();
             return false;
         } else if (updateCounter == -1 || updateCounter++ > parameters.updatePathRate()) {
-            targetNavigator.setPath();
-            updateCounter = 0;
+            if (!PathfindingBudget.get().tryAcquireRepath()) {
+                updateCounter = parameters.updatePathRate() + 1;
+            } else {
+                targetNavigator.setPath();
+                updateCounter = 0;
+            }
         }
         targetNavigator.update();
 

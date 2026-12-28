@@ -111,8 +111,10 @@ public class CitizensNavigator implements Navigator, Runnable {
                 params.examiner(new FlyingBlockExaminer());
             }
             AStarPlanner planner = new AStarPlanner(params, npc.getStoredLocation(), dest);
-            planner.tick();
-            return planner.plan != null;
+            planner.tickUnbudgeted();
+            boolean found = planner.plan != null;
+            planner.cancel();
+            return found;
         } else {
             return NMS.canNavigateTo(npc.getEntity(), dest, params);
         }

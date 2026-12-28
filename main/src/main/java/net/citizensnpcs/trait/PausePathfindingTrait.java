@@ -9,6 +9,7 @@ import net.citizensnpcs.api.trait.Trait;
 import net.citizensnpcs.api.trait.TraitEventHandler;
 import net.citizensnpcs.api.trait.TraitName;
 import net.citizensnpcs.api.util.schedulers.SchedulerTask;
+import net.citizensnpcs.npc.TraitProximity;
 import net.citizensnpcs.util.NMS;
 
 @TraitName("pausepathfinding")
@@ -69,6 +70,8 @@ public class PausePathfindingTrait extends Trait {
     public void run() {
         if (lockoutDuration > t++ || playerRange == -1 || !npc.isSpawned()
                 || unpauseTaskId == null && !npc.getNavigator().isNavigating())
+            return;
+        if (!TraitProximity.shouldRunIdleWork(npc, t, playerRange))
             return;
 
         if (CitizensAPI.getLocationLookup()

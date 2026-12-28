@@ -13,10 +13,10 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.conversations.Conversation;
 import org.bukkit.conversations.ConversationFactory;
 import org.bukkit.entity.Player;
-import org.bukkit.event.Listener;
 
 import net.citizensnpcs.Settings.Setting;
 import net.citizensnpcs.api.CitizensAPI;
+import net.citizensnpcs.npc.TraitProximity;
 import net.citizensnpcs.api.ai.speech.SpeechContext;
 import net.citizensnpcs.api.event.NPCRightClickEvent;
 import net.citizensnpcs.api.persistence.Persist;
@@ -37,7 +37,8 @@ import net.citizensnpcs.util.Util;
  * Persists text metadata, i.e. text that will be said by an NPC on certain triggers.
  */
 @TraitName("text")
-public class Text extends Trait implements Runnable, Listener {
+public class Text extends Trait implements Runnable {
+    private int idleTick;
     private final Map<UUID, Long> cooldowns = new HashMap<>();
     private int currentIndex;
     @Persist
@@ -171,6 +172,9 @@ public class Text extends Trait implements Runnable, Listener {
     @Override
     public void run() {
         if (!npc.isSpawned() || !talkClose || text.size() == 0)
+            return;
+        idleTick++;
+        if (!TraitProximity.shouldRunIdleWork(npc, idleTick, Math.max(range, TraitProximity.defaultRange())))
             return;
 
         for (Player player : CitizensAPI.getLocationLookup().getNearbyVisiblePlayers(npc.getEntity(), range)) {

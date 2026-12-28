@@ -1,6 +1,7 @@
 package net.citizensnpcs.trait;
 
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 import org.bukkit.Bukkit;
 import org.bukkit.ChatColor;
@@ -10,7 +11,6 @@ import org.bukkit.entity.Player;
 import org.bukkit.scoreboard.Team;
 import org.bukkit.scoreboard.Team.OptionStatus;
 
-import com.google.common.collect.Iterables;
 import com.google.common.collect.Sets;
 
 import net.citizensnpcs.Citizens;
@@ -41,12 +41,9 @@ public class ScoreboardTrait extends Trait {
 
     public ScoreboardTrait() {
         super("scoreboardtrait");
+        INSTANCES.add(this);
         metadata = CitizensAPI.getLocationLookup().<Boolean> registerMetadata("scoreboard", (meta, event) -> {
-            for (NPC npc : Iterables.concat(CitizensAPI.getNPCRegistries())) {
-                ScoreboardTrait trait = npc.getTraitNullable(ScoreboardTrait.class);
-                if (trait == null)
-                    continue;
-
+            for (ScoreboardTrait trait : INSTANCES) {
                 AbstractTeam team = trait.getTeam();
                 if (team == null || meta.has(event.getPlayer().getUniqueId(), team.getName()))
                     continue;
@@ -57,6 +54,10 @@ public class ScoreboardTrait extends Trait {
         });
 
         this.scoreboard = ((Citizens) CitizensAPI.getPlugin()).getScoreboardManager().createScoreboard();
+    }
+
+    static Set<ScoreboardTrait> instances() {
+        return INSTANCES;
     }
 
     private void clearClientTeams(AbstractTeam team) {
@@ -146,6 +147,7 @@ public class ScoreboardTrait extends Trait {
 
     @Override
     public void onRemove() {
+        INSTANCES.remove(this);
         onDespawn(DespawnReason.REMOVAL);
     }
 
@@ -221,6 +223,10 @@ public class ScoreboardTrait extends Trait {
         }
         if (!changed)
             return;
+        if (Bukkit.getOnlinePlayers().isEmpty()) {
+            changed = false;
+            return;
+        }
         for (Player player : Bukkit.getOnlinePlayers()) {
             if (player.hasMetadata("NPC"))
                 continue;
@@ -236,6 +242,7 @@ public class ScoreboardTrait extends Trait {
         changed = false;
     }
 
+    private static final Set<ScoreboardTrait> INSTANCES = ConcurrentHashMap.newKeySet();
     private static boolean SUPPORT_COLLIDABLE_SETOPTION = true;
     private static boolean SUPPORT_GLOWING_COLOR = false;
     private static boolean SUPPORT_TAGS = false;

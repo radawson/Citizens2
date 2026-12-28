@@ -32,7 +32,8 @@ import net.citizensnpcs.util.NMS;
 import net.citizensnpcs.util.PlayerAnimation;
 import net.citizensnpcs.util.Util;
 
-public class FlyingAStarNavigationStrategy extends AbstractPathStrategy {
+public class FlyingAStarNavigationStrategy extends AbstractPathStrategy implements PathfindingBudget.Job {
+    private boolean cancelled;
     private int iterations;
     private final NPC npc;
     private final NavigatorParameters parameters;
@@ -88,6 +89,12 @@ public class FlyingAStarNavigationStrategy extends AbstractPathStrategy {
         VectorGoal goal = new VectorGoal(target, (float) parameters.pathDistanceMargin());
         state = ASTAR.getStateFor(goal,
                 new VectorNode(goal, location, new NMSChunkBlockSource(location, parameters.range()), parameters));
+        PathfindingBudget.get().register(this);
+    }
+
+    @Override
+    public boolean isCancelled() {
+        return cancelled;
     }
 
     public void setPlan(Path path) {
@@ -110,28 +117,38 @@ public class FlyingAStarNavigationStrategy extends AbstractPathStrategy {
             Util.sendBlockChanges(plan.getBlocks(npc.getEntity().getWorld()), null);
         }
         plan = null;
+        cancelled = true;
+        PathfindingBudget.get().cancel(this);
     }
 
     @Override
     public boolean update() {
         if (!planned) {
             if (state == null) {
+                if (!PathfindingBudget.get().tryAcquireRepath())
+                    return false;
                 initialisePathfinder();
             }
             int maxIterations = Setting.CITIZENS_PATHFINDER_MAXIMUM_ASTAR_ITERATIONS.asInt();
             int iterationsPerTick = Setting.CITIZENS_PATHFINDER_ASTAR_ITERATIONS_PER_TICK.asInt();
-            Path plan = ASTAR.run(state, iterationsPerTick);
+            int granted = PathfindingBudget.get().grantIterations(this, iterationsPerTick);
+            if (granted <= 0)
+                return false;
+            Path plan = ASTAR.run(state, granted);
             if (plan == null) {
                 if (state.isEmpty()) {
                     setCancelReason(CancelReason.STUCK);
+                    PathfindingBudget.get().cancel(this);
                 }
-                if (iterationsPerTick > 0 && maxIterations > 0) {
-                    iterations += iterationsPerTick;
+                if (granted > 0 && maxIterations > 0) {
+                    iterations += granted;
                     if (iterations > maxIterations) {
                         setCancelReason(CancelReason.STUCK);
+                        PathfindingBudget.get().cancel(this);
                     }
                 }
             } else {
+                PathfindingBudget.get().cancel(this);
                 setPlan(plan);
             }
         }

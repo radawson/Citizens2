@@ -424,6 +424,7 @@ public class Citizens extends JavaPlugin implements CitizensPlugin {
             asyncChunkCache.shutdown();
             asyncChunkCache = null;
         }
+        net.citizensnpcs.npc.ai.PathfindingBudget.get().reset();
         enabled = false;
         saveOnDisable = true;
         ProfileFetcher.shutdown();

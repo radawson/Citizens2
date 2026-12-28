@@ -20,6 +20,7 @@ import net.citizensnpcs.api.util.Messaging;
 import net.citizensnpcs.api.util.SpigotUtil;
 import net.citizensnpcs.api.util.schedulers.SchedulerRunnable;
 import net.citizensnpcs.npc.ai.NPCHolder;
+import net.citizensnpcs.npc.ai.PathfindingBudget;
 import net.citizensnpcs.trait.PacketNPC;
 
 public class PlayerUpdateTask extends SchedulerRunnable {
@@ -37,6 +38,7 @@ public class PlayerUpdateTask extends SchedulerRunnable {
 
     @Override
     public void run() {
+        PathfindingBudget.get().beginTick();
         if (PLAYERS_PENDING_REMOVE.size() > 0) {
             players.removeIf(pt -> PLAYERS_PENDING_REMOVE.contains(pt.entity.getUniqueId()));
             for (UUID uuid : PLAYERS_PENDING_REMOVE) {
