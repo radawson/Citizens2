@@ -25,11 +25,14 @@ import com.google.common.collect.Sets;
 import net.citizensnpcs.Settings.Setting;
 import net.citizensnpcs.api.CitizensAPI;
 import net.citizensnpcs.api.event.NPCLookCloseChangeTargetEvent;
+import net.citizensnpcs.api.npc.NPCBehaviorChannel;
 import net.citizensnpcs.api.persistence.Persist;
 import net.citizensnpcs.api.trait.Trait;
 import net.citizensnpcs.api.trait.TraitName;
 import net.citizensnpcs.api.util.DataKey;
 import net.citizensnpcs.api.util.SpigotUtil;
+import net.citizensnpcs.npc.CitizensNPCBehaviorService;
+import net.citizensnpcs.npc.NPCPersistenceTracker;
 import net.citizensnpcs.trait.RotationTrait.PacketRotationSession;
 import net.citizensnpcs.util.NMS;
 import net.citizensnpcs.util.Util;
@@ -258,6 +261,7 @@ public class LookClose extends Trait {
      */
     public void lookClose(boolean lookClose) {
         enabled = lookClose;
+        NPCPersistenceTracker.markDirty(npc);
     }
 
     @Override
@@ -285,6 +289,14 @@ public class LookClose extends Trait {
             lookingAt = null;
             return;
         }
+        if (CitizensNPCBehaviorService.isChannelHeld(npc, NPCBehaviorChannel.LOOK)) {
+            if (lookingAt != null && npc.getNavigator().isPaused()
+                    && !CitizensNPCBehaviorService.isChannelHeld(npc, NPCBehaviorChannel.MOVEMENT)) {
+                npc.getNavigator().setPaused(false);
+            }
+            lookingAt = null;
+            return;
+        }
         if (enableRandomLook) {
             if (!npc.getNavigator().isNavigating() && lookingAt == null && t <= 0) {
                 randomLook();
@@ -297,10 +309,16 @@ public class LookClose extends Trait {
             lookingAt = null;
             return;
         }
-        findNewTarget();
+        if (shouldRefreshTarget()) {
+            findNewTarget();
+        } else if (lookingAt != null && !isValid(lookingAt)) {
+            findNewTarget();
+        }
 
         if (npc.getNavigator().isNavigating() || npc.getNavigator().isPaused()) {
-            npc.getNavigator().setPaused(lookingAt != null);
+            if (!CitizensNPCBehaviorService.isChannelHeld(npc, NPCBehaviorChannel.MOVEMENT)) {
+                npc.getNavigator().setPaused(lookingAt != null);
+            }
         }
         if (lookingAt == null)
             return;
@@ -390,7 +408,22 @@ public class LookClose extends Trait {
 
     public boolean toggle() {
         enabled = !enabled;
+        NPCPersistenceTracker.markDirty(npc);
         return enabled;
+    }
+
+    private boolean shouldRefreshTarget() {
+        if (perPlayer)
+            return true;
+        if (lookingAt != null)
+            return ((npc.getId() + t) & 1) == 0;
+        int interval = 4;
+        Iterable<Player> nearby = CitizensAPI.getLocationLookup() == null ? null
+                : CitizensAPI.getLocationLookup().getNearbyPlayers(npc.getStoredLocation(), Math.max(range, 16));
+        if (nearby == null || !nearby.iterator().hasNext()) {
+            interval = 10;
+        }
+        return Math.floorMod(npc.getId() + t, interval) == 0;
     }
 
     @Override

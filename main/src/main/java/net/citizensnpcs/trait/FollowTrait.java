@@ -5,18 +5,18 @@ import java.util.UUID;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
-import org.bukkit.entity.Projectile;
-import org.bukkit.event.EventHandler;
-import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.player.PlayerTeleportEvent.TeleportCause;
 
 import net.citizensnpcs.Settings.Setting;
 import net.citizensnpcs.api.ai.flocking.Flocker;
 import net.citizensnpcs.api.ai.flocking.RadiusNPCFlock;
 import net.citizensnpcs.api.ai.flocking.SeparationBehavior;
+import net.citizensnpcs.api.npc.NPCBehaviorChannel;
 import net.citizensnpcs.api.persistence.Persist;
 import net.citizensnpcs.api.trait.Trait;
 import net.citizensnpcs.api.trait.TraitName;
+import net.citizensnpcs.npc.CitizensNPCBehaviorService;
+import net.citizensnpcs.npc.NPCPersistenceTracker;
 import net.citizensnpcs.util.Util;
 
 /**
@@ -51,6 +51,7 @@ public class FollowTrait extends Trait {
         cancelNavigationIfActive();
         followingUUID = follow == null ? null : follow.getUniqueId();
         entity = null;
+        NPCPersistenceTracker.markDirty(npc);
     }
 
     public Entity getFollowing() {
@@ -75,18 +76,21 @@ public class FollowTrait extends Trait {
     @Override
     public void onDespawn() {
         flock = null;
+        unregister();
     }
 
-    @EventHandler
-    private void onEntityDamage(EntityDamageByEntityEvent event) {
-        if (isActive() && protect && event.getEntity().equals(entity)) {
-            Entity damager = event.getDamager();
-            if (event.getEntity() instanceof Projectile) {
-                Projectile projectile = (Projectile) event.getEntity();
-                if (projectile.getShooter() instanceof Entity) {
-                    damager = (Entity) projectile.getShooter();
-                }
-            }
+    @Override
+    public void onRemove() {
+        unregister();
+    }
+
+    /**
+     * Protects the followed entity. Invoked from the shared trait event bridge.
+     */
+    public void handleProtectedDamage(Entity damaged, Entity damager) {
+        if (CitizensNPCBehaviorService.isChannelHeld(npc, NPCBehaviorChannel.MOVEMENT))
+            return;
+        if (isActive() && protect && damaged.equals(entity) && damager != null) {
             npc.getNavigator().setTarget(damager, true);
         }
     }
@@ -94,10 +98,27 @@ public class FollowTrait extends Trait {
     @Override
     public void onSpawn() {
         flock = new Flocker(npc, new RadiusNPCFlock(4, 4), new SeparationBehavior(1));
+        register();
+    }
+
+    private void register() {
+        net.citizensnpcs.npc.TraitEventBridge bridge = net.citizensnpcs.npc.TraitEventBridge.get();
+        if (bridge != null) {
+            bridge.registerFollowTrait(this);
+        }
+    }
+
+    private void unregister() {
+        net.citizensnpcs.npc.TraitEventBridge bridge = net.citizensnpcs.npc.TraitEventBridge.get();
+        if (bridge != null) {
+            bridge.unregisterFollowTrait(this);
+        }
     }
 
     @Override
     public void run() {
+        if (CitizensNPCBehaviorService.isChannelHeld(npc, NPCBehaviorChannel.MOVEMENT))
+            return;
         if (entity == null || !entity.isValid()) {
             if (followingUUID == null)
                 return;
@@ -130,6 +151,7 @@ public class FollowTrait extends Trait {
     public void setFollowingMargin(double margin) {
         this.margin = margin;
         cancelNavigationIfActive();
+        NPCPersistenceTracker.markDirty(npc);
     }
 
     /**
@@ -138,5 +160,6 @@ public class FollowTrait extends Trait {
     public void setProtect(boolean protect) {
         this.protect = protect;
         cancelNavigationIfActive();
+        NPCPersistenceTracker.markDirty(npc);
     }
 }

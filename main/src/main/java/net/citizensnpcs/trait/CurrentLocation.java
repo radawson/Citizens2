@@ -9,6 +9,7 @@ import net.citizensnpcs.api.persistence.Persist;
 import net.citizensnpcs.api.trait.Trait;
 import net.citizensnpcs.api.trait.TraitName;
 import net.citizensnpcs.api.util.DataKey;
+import net.citizensnpcs.npc.NPCPersistenceTracker;
 import net.citizensnpcs.util.ChunkCoord;
 import net.citizensnpcs.util.NMS;
 
@@ -65,12 +66,20 @@ public class CurrentLocation extends Trait {
     public void run() {
         if (!npc.isSpawned())
             return;
+        Location previous = location;
+        float previousYaw = bodyYaw;
         location = npc.getEntity().getLocation(location);
         bodyYaw = NMS.getYaw(npc.getEntity());
+        if (previous == null || previous.getWorld() != location.getWorld() || previous.getX() != location.getX()
+                || previous.getY() != location.getY() || previous.getZ() != location.getZ()
+                || previousYaw != bodyYaw) {
+            NPCPersistenceTracker.markDirty(npc);
+        }
     }
 
     public void setLocation(Location loc) {
         location = loc.clone();
+        NPCPersistenceTracker.markDirty(npc);
     }
 
     @Override

@@ -37,6 +37,8 @@ import net.citizensnpcs.api.command.exception.CommandException;
 import net.citizensnpcs.api.event.NPCDespawnEvent;
 import net.citizensnpcs.api.event.NPCRemoveEvent;
 import net.citizensnpcs.api.npc.NPC;
+import net.citizensnpcs.api.npc.NPCBehaviorChannel;
+import net.citizensnpcs.npc.CitizensNPCBehaviorService;
 import net.citizensnpcs.api.persistence.Persist;
 import net.citizensnpcs.api.util.DataKey;
 import net.citizensnpcs.api.util.Messaging;
@@ -605,7 +607,8 @@ public class LinearWaypointProvider implements EnumerableWaypointProvider {
 
         @Override
         public boolean shouldExecute() {
-            if (paused || currentDestination != null || !npc.isSpawned() || getNavigator().isNavigating())
+            if (paused || currentDestination != null || !npc.isSpawned() || getNavigator().isNavigating()
+                    || CitizensNPCBehaviorService.isChannelHeld(npc, NPCBehaviorChannel.MOVEMENT))
                 return false;
 
             ensureItr();

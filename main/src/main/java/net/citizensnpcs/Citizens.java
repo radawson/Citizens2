@@ -54,8 +54,10 @@ import net.citizensnpcs.api.exception.NPCLoadException;
 import net.citizensnpcs.api.expr.ExpressionRegistry;
 import net.citizensnpcs.api.npc.MemoryNPCDataStore;
 import net.citizensnpcs.api.npc.NPC;
+import net.citizensnpcs.api.npc.NPCBehaviorService;
 import net.citizensnpcs.api.npc.NPCDataStore;
 import net.citizensnpcs.api.npc.NPCRegistry;
+import net.citizensnpcs.api.npc.NPCSpeechService;
 import net.citizensnpcs.api.npc.SimpleNPCDataStore;
 import net.citizensnpcs.api.npc.templates.TemplateRegistry;
 import net.citizensnpcs.api.trait.Trait;
@@ -66,7 +68,12 @@ import net.citizensnpcs.api.util.SpigotUtil;
 import net.citizensnpcs.api.util.SpigotUtil.InventoryViewAPI;
 import net.citizensnpcs.api.util.Storage;
 import net.citizensnpcs.api.util.Translator;
-import net.citizensnpcs.api.util.YamlStorage;
+import net.citizensnpcs.npc.CitizensNPCBehaviorService;
+import net.citizensnpcs.npc.CitizensNPCSpeechService;
+import net.citizensnpcs.npc.DirtyNPCDataStore;
+import net.citizensnpcs.npc.NPCPersistenceTracker;
+import net.citizensnpcs.npc.TraitEventBridge;
+import net.citizensnpcs.util.AtomicYamlStorage;
 import net.citizensnpcs.api.util.schedulers.SchedulerTask;
 import net.citizensnpcs.commands.AdminCommands;
 import net.citizensnpcs.commands.EditorCommands;
@@ -156,6 +163,7 @@ public class Citizens extends JavaPlugin implements CitizensPlugin {
     private PacketEventsHook packetEventsHook;
     private SchedulerTask playerUpdateTask;
     private boolean saveOnDisable = true;
+    private NPCPersistenceTracker persistenceTracker;
     private NPCDataStore saves;
     private CitizensScoreboardManager scoreboardManager;
     private NPCSelector selector;
@@ -180,11 +188,12 @@ public class Citizens extends JavaPlugin implements CitizensPlugin {
     }
 
     private NPCDataStore createStorage(File folder) {
-        Storage saves = new YamlStorage(new File(folder, Setting.STORAGE_FILE.asString()), "Citizens NPC Storage");
+        Storage saves = new AtomicYamlStorage(new File(folder, Setting.STORAGE_FILE.asString()), "Citizens NPC Storage");
         if (!saves.load())
             return null;
 
-        return SimpleNPCDataStore.create(saves);
+        persistenceTracker = new NPCPersistenceTracker();
+        return new DirtyNPCDataStore(SimpleNPCDataStore.create(saves), persistenceTracker);
     }
 
     private void despawnNPCs(boolean save) {
@@ -404,6 +413,8 @@ public class Citizens extends JavaPlugin implements CitizensPlugin {
         Editor.leaveAll();
         despawnNPCs(saveOnDisable);
         HandlerList.unregisterAll(this);
+        Bukkit.getServicesManager().unregisterAll(this);
+        AtomicYamlStorage.shutdownWriter();
 
         behaviorRegistry = null;
         templateRegistry = null;
@@ -452,7 +463,7 @@ public class Citizens extends JavaPlugin implements CitizensPlugin {
         }
         saves = createStorage(getDataFolder());
         initialiseBehaviorRegistry();
-        shops = new StoredShops(new YamlStorage(new File(getDataFolder(), "shops.yml"), "Citizens NPC Shops"));
+        shops = new StoredShops(new AtomicYamlStorage(new File(getDataFolder(), "shops.yml"), "Citizens NPC Shops"));
         if (saves == null || !shops.loadFromDisk()) {
             Messaging.severeTr(Messages.FAILED_LOAD_SAVES);
             Bukkit.getPluginManager().disablePlugin(this);
@@ -475,6 +486,16 @@ public class Citizens extends JavaPlugin implements CitizensPlugin {
         }
         Bukkit.getPluginManager().registerEvents(new EventListen(this), this);
         Bukkit.getPluginManager().registerEvents(new Placeholders(), this);
+        if (persistenceTracker != null) {
+            Bukkit.getPluginManager().registerEvents(persistenceTracker, this);
+        }
+        Bukkit.getPluginManager().registerEvents(new TraitEventBridge(), this);
+        CitizensNPCBehaviorService behaviorService = new CitizensNPCBehaviorService();
+        CitizensNPCSpeechService speechService = new CitizensNPCSpeechService();
+        Bukkit.getServicesManager().register(NPCBehaviorService.class, behaviorService, this,
+                org.bukkit.plugin.ServicePriority.Normal);
+        Bukkit.getServicesManager().register(NPCSpeechService.class, speechService, this,
+                org.bukkit.plugin.ServicePriority.Normal);
 
         Plugin papi = Bukkit.getPluginManager().getPlugin("PlaceholderAPI");
         if (papi != null && papi.isEnabled()) {
@@ -664,6 +685,9 @@ public class Citizens extends JavaPlugin implements CitizensPlugin {
             if (written.compareAndSet(false, true)) {
                 synchronized (store) {
                     store.saveToDisk();
+                    if (store instanceof DirtyNPCDataStore) {
+                        ((DirtyNPCDataStore) store).getTracker().setForceAll(false);
+                    }
                 }
             }
         };
@@ -699,10 +723,15 @@ public class Citizens extends JavaPlugin implements CitizensPlugin {
     public void storeNPCsNow() {
         if (saves == null)
             return;
-        saves.storeAll(npcRegistry);
+        if (saves instanceof DirtyNPCDataStore) {
+            ((DirtyNPCDataStore) saves).storeAllForced(npcRegistry);
+        } else {
+            saves.storeAll(npcRegistry);
+        }
         shops.storeShops();
         shops.saveToDiskImmediate();
         saves.saveToDiskImmediate();
+        AtomicYamlStorage.awaitPendingWrites();
     }
 
     private class CitizensLoadTask implements Runnable {

@@ -2,10 +2,7 @@ package net.citizensnpcs.trait;
 
 import java.util.UUID;
 
-import org.bukkit.event.EventHandler;
-
 import net.citizensnpcs.api.CitizensAPI;
-import net.citizensnpcs.api.event.NPCAddTraitEvent;
 import net.citizensnpcs.api.npc.NPC;
 import net.citizensnpcs.api.trait.Trait;
 import net.citizensnpcs.api.trait.TraitName;
@@ -43,13 +40,6 @@ public class ClickRedirectTrait extends Trait {
     @Override
     public void load(DataKey key) {
         redirectTo = CitizensAPI.getNPCRegistry().getByUniqueIdGlobal(UUID.fromString(key.getString("uuid")));
-    }
-
-    @EventHandler
-    public void onTraitAdd(NPCAddTraitEvent event) {
-        if (event.getNPC() == redirectTo && event.getTrait() instanceof PlayerFilter) {
-            ((PlayerFilter) event.getTrait()).addChildNPC(npc);
-        }
     }
 
     @Override
