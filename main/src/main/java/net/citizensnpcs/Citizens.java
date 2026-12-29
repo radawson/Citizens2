@@ -199,6 +199,13 @@ public class Citizens extends JavaPlugin implements CitizensPlugin {
         return sqlStorage;
     }
 
+    private void closeSqlStorage() {
+        if (sqlStorage != null) {
+            sqlStorage.close();
+            sqlStorage = null;
+        }
+    }
+
     private void despawnNPCs(boolean save) {
         for (NPCRegistry registry : Arrays.asList(npcRegistry, temporaryRegistry)) {
             if (registry == null)
@@ -358,18 +365,22 @@ public class Citizens extends JavaPlugin implements CitizensPlugin {
 
     @Override
     public void onDisable() {
-        if (!enabled)
+        if (!enabled) {
+            closeSqlStorage();
             return;
+        }
 
         Editor.leaveAll();
-        despawnNPCs(saveOnDisable);
+        try {
+            despawnNPCs(saveOnDisable);
+        } catch (Throwable t) {
+            Messaging.severe("Could not save NPCs during shutdown: " + t.getMessage());
+            t.printStackTrace();
+        }
         HandlerList.unregisterAll(this);
         Bukkit.getServicesManager().unregisterAll(this);
         StorageFactory.shutdown();
-        if (sqlStorage != null) {
-            sqlStorage.close();
-            sqlStorage = null;
-        }
+        closeSqlStorage();
 
         behaviorRegistry = null;
         templateRegistry = null;
@@ -560,6 +571,8 @@ public class Citizens extends JavaPlugin implements CitizensPlugin {
         if (store == null)
             throw new IllegalArgumentException("must be non-null");
         despawnNPCs(true);
+        closeSqlStorage();
+        npcStorage = null;
         saves = store;
         npcRegistry = new CitizensNPCRegistry(saves, this, "citizens-global-" + UUID.randomUUID().toString());
         saves.loadInto(npcRegistry);

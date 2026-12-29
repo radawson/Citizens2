@@ -32,10 +32,18 @@ public final class SqlStorageConfig {
     private final long maxLifetimeMs;
     private final File yamlFile;
     private final boolean migrateFromYaml;
+    private final String sslMode;
 
     public SqlStorageConfig(Type type, File sqliteFile, String host, int port, String database, String username,
             String password, String tablePrefix, int maximumPoolSize, int minimumIdle, long connectionTimeoutMs,
             long idleTimeoutMs, long maxLifetimeMs, File yamlFile, boolean migrateFromYaml) {
+        this(type, sqliteFile, host, port, database, username, password, tablePrefix, maximumPoolSize, minimumIdle,
+                connectionTimeoutMs, idleTimeoutMs, maxLifetimeMs, yamlFile, migrateFromYaml, "preferred");
+    }
+
+    public SqlStorageConfig(Type type, File sqliteFile, String host, int port, String database, String username,
+            String password, String tablePrefix, int maximumPoolSize, int minimumIdle, long connectionTimeoutMs,
+            long idleTimeoutMs, long maxLifetimeMs, File yamlFile, boolean migrateFromYaml, String sslMode) {
         this.type = Objects.requireNonNull(type, "type");
         this.sqliteFile = sqliteFile;
         this.host = host;
@@ -51,6 +59,7 @@ public final class SqlStorageConfig {
         this.maxLifetimeMs = Math.max(0L, maxLifetimeMs);
         this.yamlFile = yamlFile;
         this.migrateFromYaml = migrateFromYaml;
+        this.sslMode = normalizeSslMode(sslMode);
     }
 
     public static SqlStorageConfig sqlite(File sqliteFile, File yamlFile, String tablePrefix) {
@@ -68,7 +77,7 @@ public final class SqlStorageConfig {
                 Setting.STORAGE_TABLE_PREFIX.asString(), Setting.STORAGE_MYSQL_POOL_MAX.asInt(),
                 Setting.STORAGE_MYSQL_POOL_MIN_IDLE.asInt(), Setting.STORAGE_MYSQL_POOL_CONNECTION_TIMEOUT_MS.asInt(),
                 Setting.STORAGE_MYSQL_POOL_IDLE_TIMEOUT_MS.asInt(), Setting.STORAGE_MYSQL_POOL_MAX_LIFETIME_MS.asInt(),
-                yaml, Setting.STORAGE_MIGRATE_FROM_YAML.asBoolean());
+                yaml, Setting.STORAGE_MIGRATE_FROM_YAML.asBoolean(), Setting.STORAGE_MYSQL_SSL.asString());
     }
 
     public static Type parseType(String raw) {
@@ -162,9 +171,29 @@ public final class SqlStorageConfig {
         if (type == Type.SQLITE) {
             return "jdbc:sqlite:" + sqliteFile.getAbsolutePath();
         }
-        return "jdbc:mysql://" + host + ":" + port + "/" + database
-                + "?useUnicode=true&characterEncoding=utf8&useSSL=false&allowPublicKeyRetrieval=true"
+        String ssl = "preferred".equals(sslMode) ? "PREFERRED" : "required".equals(sslMode) ? "REQUIRED" : "DISABLED";
+        String url = "jdbc:mysql://" + host + ":" + port + "/" + database
+                + "?useUnicode=true&characterEncoding=utf8&sslMode=" + ssl
                 + "&connectionTimeZone=UTC&forceConnectionTimeZoneToSession=true";
+        if ("DISABLED".equals(ssl)) {
+            url += "&allowPublicKeyRetrieval=true";
+        }
+        return url;
+    }
+
+    public String getSslMode() {
+        return sslMode;
+    }
+
+    private static String normalizeSslMode(String raw) {
+        if (raw == null)
+            return "preferred";
+        String value = raw.trim().toLowerCase(Locale.ROOT);
+        if (value.equals("required") || value.equals("true") || value.equals("verify"))
+            return "required";
+        if (value.equals("disabled") || value.equals("false") || value.equals("off"))
+            return "disabled";
+        return "preferred";
     }
 
     public String driverClassName() {

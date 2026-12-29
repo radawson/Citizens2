@@ -10,6 +10,7 @@ import java.util.function.Consumer;
 import org.bukkit.entity.Entity;
 
 import net.citizensnpcs.api.npc.NPC;
+import net.citizensnpcs.api.util.Messaging;
 
 /**
  * Stores every NPC, then writes once. Disk/SQL writes never run with a partial in-memory snapshot: if an entity-thread
@@ -38,18 +39,11 @@ public final class NpcSaveBatch {
         }
         AtomicInteger pending = new AtomicInteger(snapshot.size());
         AtomicBoolean written = new AtomicBoolean();
-        ConcurrentHashMap<Integer, Boolean> stored = new ConcurrentHashMap<>();
+        ConcurrentHashMap<Integer, Boolean> succeeded = new ConcurrentHashMap<>();
+        ConcurrentHashMap<Integer, Boolean> finished = new ConcurrentHashMap<>();
         Runnable writeOnce = () -> {
             if (written.compareAndSet(false, true)) {
                 write.run();
-            }
-        };
-        Consumer<NPC> storeOnce = npc -> {
-            if (stored.putIfAbsent(npc.getId(), Boolean.TRUE) != null)
-                return;
-            store.accept(npc);
-            if (pending.decrementAndGet() == 0) {
-                writeOnce.run();
             }
         };
         if (snapshot.isEmpty()) {
@@ -59,19 +53,38 @@ public final class NpcSaveBatch {
         for (NPC npc : snapshot) {
             Entity entity = npc.getEntity();
             if (entity == null || scheduler.isOnOwnerThread(entity)) {
-                storeOnce.accept(npc);
+                attempt(npc, store, succeeded, finished, pending, writeOnce, false);
                 continue;
             }
-            if (!scheduler.runEntityTask(entity, () -> storeOnce.accept(npc))) {
-                storeOnce.accept(npc);
+            if (!scheduler.runEntityTask(entity, () -> attempt(npc, store, succeeded, finished, pending, writeOnce, false))) {
+                attempt(npc, store, succeeded, finished, pending, writeOnce, false);
             }
         }
         if (!written.get()) {
             scheduler.runLater(() -> {
                 for (NPC npc : snapshot) {
-                    storeOnce.accept(npc);
+                    attempt(npc, store, succeeded, finished, pending, writeOnce, true);
                 }
             }, fallbackTicks);
+        }
+    }
+
+    private static void attempt(NPC npc, Consumer<NPC> store, ConcurrentHashMap<Integer, Boolean> succeeded,
+            ConcurrentHashMap<Integer, Boolean> finished, AtomicInteger pending, Runnable writeOnce, boolean lastChance) {
+        int id = npc.getId();
+        if (succeeded.containsKey(id) || finished.containsKey(id))
+            return;
+        try {
+            store.accept(npc);
+            succeeded.put(id, Boolean.TRUE);
+        } catch (RuntimeException e) {
+            Messaging.severe("Could not store NPC " + id + " before saving: " + e.getMessage());
+            e.printStackTrace();
+            if (!lastChance)
+                return;
+        }
+        if (finished.putIfAbsent(id, Boolean.TRUE) == null && pending.decrementAndGet() == 0) {
+            writeOnce.run();
         }
     }
 }

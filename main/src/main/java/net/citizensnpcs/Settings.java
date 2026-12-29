@@ -326,6 +326,9 @@ public class Settings {
         STORAGE_MYSQL_DATABASE("MySQL/MariaDB database name.", "storage.mysql.database", "minecraft"),
         STORAGE_MYSQL_USERNAME("MySQL/MariaDB username.", "storage.mysql.username", "root"),
         STORAGE_MYSQL_PASSWORD("MySQL/MariaDB password.", "storage.mysql.password", ""),
+        STORAGE_MYSQL_SSL(
+                "MySQL/MariaDB TLS mode.<br>preferred: use TLS when the server offers it.<br>required: refuse unencrypted connections.<br>disabled: connect without TLS.",
+                "storage.mysql.ssl", "preferred"),
         STORAGE_MYSQL_POOL_MAX("Maximum pooled SQL connections.", "storage.mysql.pool.maximum-pool-size", 10),
         STORAGE_MYSQL_POOL_MIN_IDLE("Minimum idle SQL connections.", "storage.mysql.pool.minimum-idle", 2),
         STORAGE_MYSQL_POOL_CONNECTION_TIMEOUT_MS("Milliseconds to wait for a pooled SQL connection.",

@@ -94,7 +94,14 @@ public class AdminCommands {
             return;
         }
         boolean force = args.hasFlag('f');
-        SqlStorage.MigrationResult result = plugin.getSqlStorage().migrateFromYaml(force);
+        SqlStorage.MigrationResult result;
+        try {
+            result = plugin.getSqlStorage().migrateFromYaml(force);
+        } catch (RuntimeException ex) {
+            ex.printStackTrace();
+            Messaging.send(sender, "Migration failed: " + ex.getMessage());
+            return;
+        }
         if (!result.imported) {
             Messaging.send(sender, "Migration skipped: " + result.message);
             return;

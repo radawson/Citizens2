@@ -66,12 +66,18 @@ public class SqlStorage implements Storage {
     @Override
     public boolean load() {
         try {
+            awaitPendingWrites();
             openPool();
             try (Connection connection = dataSource.getConnection()) {
                 createSchema(connection);
             }
             if (shouldMigrateFromYaml()) {
-                migrateFromYaml();
+                MigrationResult migrated = migrateFromYaml();
+                if (!migrated.imported) {
+                    Messaging.severe("Could not migrate saves.yml into SQL NPC storage: " + migrated.message);
+                    closePool();
+                    return false;
+                }
             }
             return loadFromDatabase();
         } catch (Exception e) {
@@ -123,19 +129,22 @@ public class SqlStorage implements Storage {
         if (yamlFile == null || !yamlFile.exists()) {
             return MigrationResult.skipped("saves.yml was not found");
         }
-        if (!force && !isEmpty()) {
-            return MigrationResult.skipped("SQL storage already contains NPC rows");
+        if (!force && (isInitialized() || !isEmpty())) {
+            return MigrationResult.skipped(isInitialized() ? "SQL storage is already initialized"
+                    : "SQL storage already contains NPC rows");
         }
         Map<String, Object> imported = loadYamlFile(yamlFile);
         if (imported == null) {
             return MigrationResult.skipped("saves.yml could not be read");
         }
+        awaitPendingWrites();
+        if (!writeSnapshotOnWriter(imported)) {
+            return MigrationResult.skipped("SQL storage could not write the imported NPC data");
+        }
         synchronized (data) {
             data.clear();
-            data.putAll(imported);
+            data.putAll(copyMap(imported));
         }
-        writeSnapshot(snapshot());
-        markInitialized();
         MigrationResult result = countSnapshot(imported);
         Messaging.log("Migrated " + result.npcs + " NPCs, " + result.traits + " trait records, and " + result.locations
                 + " locations from " + yamlFile.getName() + " into " + config.getType().name().toLowerCase()
@@ -160,17 +169,23 @@ public class SqlStorage implements Storage {
 
     private void doSave(boolean async) {
         Map<String, Object> snapshot = snapshot();
-        Future<?> future = WRITER.submit(() -> {
-            try {
-                writeSnapshot(snapshot);
-            } catch (RuntimeException e) {
-                if (!async) {
-                    throw e;
-                }
-            }
-        });
+        Future<?> future = WRITER.submit(() -> writeSnapshot(snapshot));
         if (!async) {
             await(future);
+        }
+    }
+
+    private boolean writeSnapshotOnWriter(Map<String, Object> snapshot) {
+        Future<Boolean> future = WRITER.submit(() -> writeSnapshot(snapshot));
+        try {
+            return Boolean.TRUE.equals(future.get());
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            e.printStackTrace();
+            return false;
+        } catch (ExecutionException e) {
+            e.getCause().printStackTrace();
+            return false;
         }
     }
 
@@ -180,7 +195,7 @@ public class SqlStorage implements Storage {
         }
     }
 
-    private void writeSnapshot(Map<String, Object> snapshot) {
+    private boolean writeSnapshot(Map<String, Object> snapshot) {
         Connection connection = null;
         try {
             connection = dataSource.getConnection();
@@ -189,6 +204,7 @@ public class SqlStorage implements Storage {
             replaceAll(connection, snapshot);
             connection.commit();
             failAfterNpcWrites = -1;
+            return true;
         } catch (Exception e) {
             if (connection != null) {
                 try {
@@ -199,10 +215,7 @@ public class SqlStorage implements Storage {
             }
             Messaging.severe("Could not save SQL NPC storage: " + e.getMessage());
             e.printStackTrace();
-            if (e instanceof RuntimeException) {
-                throw (RuntimeException) e;
-            }
-            throw new IllegalStateException("SQL NPC save failed", e);
+            return false;
         } finally {
             if (connection != null) {
                 try {
@@ -312,13 +325,11 @@ public class SqlStorage implements Storage {
             }
         }
         meta.put("initialized", "true");
-        try (PreparedStatement delete = connection
-                .prepareStatement("DELETE FROM " + config.table("meta") + " WHERE meta_key = ?");
+        try (Statement clear = connection.createStatement();
                 PreparedStatement insert = connection.prepareStatement(
                         "INSERT INTO " + config.table("meta") + " (meta_key, meta_value) VALUES (?, ?)")) {
+            clear.executeUpdate("DELETE FROM " + config.table("meta"));
             for (Map.Entry<String, Object> entry : meta.entrySet()) {
-                delete.setString(1, entry.getKey());
-                delete.executeUpdate();
                 insert.setString(1, entry.getKey());
                 insert.setString(2, dumpYaml(entry.getValue()));
                 insert.executeUpdate();
@@ -396,23 +407,9 @@ public class SqlStorage implements Storage {
         }
     }
 
-    private void markInitialized() {
-        try (Connection connection = dataSource.getConnection();
-                PreparedStatement delete = connection
-                        .prepareStatement("DELETE FROM " + config.table("meta") + " WHERE meta_key = ?");
-                PreparedStatement insert = connection.prepareStatement(
-                        "INSERT INTO " + config.table("meta") + " (meta_key, meta_value) VALUES (?, ?)")) {
-            delete.setString(1, "initialized");
-            delete.executeUpdate();
-            insert.setString(1, "initialized");
-            insert.setString(2, dumpYaml("true"));
-            insert.executeUpdate();
-        } catch (SQLException e) {
-            throw new IllegalStateException("Could not mark SQL storage as initialized", e);
-        }
-    }
-
     private void openPool() {
+        if (dataSource != null && !dataSource.isClosed())
+            return;
         if (config.getType() == SqlStorageConfig.Type.SQLITE) {
             File file = config.getSqliteFile();
             File parent = file.getParentFile();
@@ -552,8 +549,10 @@ public class SqlStorage implements Storage {
             LoaderOptions options = new LoaderOptions();
             options.setCodePointLimit(64 * 1024 * 1024);
             Object loaded = new Yaml(options).load(reader);
-            if (!(loaded instanceof Map))
+            if (loaded == null)
                 return new LinkedHashMap<>();
+            if (!(loaded instanceof Map))
+                return null;
             Map<String, Object> imported = copyMap((Map<String, Object>) loaded);
             transformListsToMaps(imported);
             return imported;
@@ -625,10 +624,6 @@ public class SqlStorage implements Storage {
             e.printStackTrace();
         } catch (ExecutionException e) {
             e.getCause().printStackTrace();
-            if (e.getCause() instanceof RuntimeException) {
-                throw (RuntimeException) e.getCause();
-            }
-            throw new IllegalStateException("SQL NPC save failed", e.getCause());
         }
     }
 

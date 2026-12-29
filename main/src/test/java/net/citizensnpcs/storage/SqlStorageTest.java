@@ -124,6 +124,115 @@ public class SqlStorageTest {
     }
 
     @Test
+    public void secondLoadReusesOpenPool() throws Exception {
+        File db = folder.newFile("citizens.db");
+        storage = new SqlStorage(SqlStorageConfig.sqlite(db, null, "citizens_"));
+        assertTrue(storage.load());
+        storage.getKey("").setString("npc.0.name", "Guard");
+        storage.save();
+        assertTrue(storage.load());
+        assertEquals("Guard", storage.getKey("").getString("npc.0.name"));
+    }
+
+    @Test
+    public void deletedMetadataDoesNotReturnAfterReload() throws Exception {
+        File db = folder.newFile("citizens.db");
+        storage = new SqlStorage(SqlStorageConfig.sqlite(db, null, "citizens_"));
+        assertTrue(storage.load());
+        DataKey root = storage.getKey("");
+        root.setInt("last-created-npc-id", 0);
+        root.setString("custom-meta", "keep");
+        storage.save();
+        root.removeKey("custom-meta");
+        storage.save();
+        storage.close();
+
+        storage = new SqlStorage(SqlStorageConfig.sqlite(db, null, "citizens_"));
+        assertTrue(storage.load());
+        assertFalse(storage.getKey("").keyExists("custom-meta"));
+        assertEquals(0, storage.getKey("").getInt("last-created-npc-id"));
+    }
+
+    @Test
+    public void migrateWithoutForceDoesNotRestoreDeletedNpcs() throws Exception {
+        File yaml = folder.newFile("saves.yml");
+        Files.write(yaml.toPath(), readFixture().getBytes(StandardCharsets.UTF_8));
+        File db = folder.newFile("citizens.db");
+        storage = new SqlStorage(SqlStorageConfig.sqlite(db, yaml, "citizens_"));
+        assertTrue(storage.load());
+        storage.getKey("npc").removeKey("0");
+        storage.getKey("npc").removeKey("1");
+        storage.getKey("npc").removeKey("2");
+        storage.save();
+        assertEquals(0, storage.countNpcs());
+
+        SqlStorage.MigrationResult skipped = storage.migrateFromYaml(false);
+        assertFalse(skipped.imported);
+        assertEquals(0, storage.countNpcs());
+
+        SqlStorage.MigrationResult forced = storage.migrateFromYaml(true);
+        assertTrue(forced.imported);
+        assertEquals(3, storage.countNpcs());
+    }
+
+    @Test
+    public void failedMigrationLeavesMemoryUnchanged() throws Exception {
+        File yaml = folder.newFile("saves.yml");
+        Files.write(yaml.toPath(), readFixture().getBytes(StandardCharsets.UTF_8));
+        File db = folder.newFile("citizens.db");
+        storage = new SqlStorage(SqlStorageConfig.sqlite(db, yaml, "citizens_"));
+        assertTrue(storage.load());
+        storage.getKey("").setString("npc.0.name", "LiveGuard");
+        storage.save();
+        storage.failAfterNpcWrites(1);
+
+        SqlStorage.MigrationResult result = storage.migrateFromYaml(true);
+        assertFalse(result.imported);
+        assertEquals("LiveGuard", storage.getKey("").getString("npc.0.name"));
+        storage.close();
+
+        storage = new SqlStorage(SqlStorageConfig.sqlite(db, yaml, "citizens_"));
+        assertTrue(storage.load());
+        assertEquals("LiveGuard", storage.getKey("").getString("npc.0.name"));
+    }
+
+    @Test
+    public void unreadableYamlFailsLoadInsteadOfStartingEmpty() throws Exception {
+        File yaml = folder.newFile("saves.yml");
+        Files.write(yaml.toPath(), "npc: [unterminated".getBytes(StandardCharsets.UTF_8));
+        File db = folder.newFile("citizens.db");
+        storage = new SqlStorage(SqlStorageConfig.sqlite(db, yaml, "citizens_"));
+        assertFalse(storage.load());
+    }
+
+    @Test
+    public void queuedSaveDoesNotOverwriteLaterMigration() throws Exception {
+        File yaml = folder.newFile("saves.yml");
+        Files.write(yaml.toPath(), readFixture().getBytes(StandardCharsets.UTF_8));
+        File db = folder.newFile("citizens.db");
+        storage = new SqlStorage(SqlStorageConfig.sqlite(db, yaml, "citizens_"));
+        assertTrue(storage.load());
+        storage.getKey("").setString("npc.0.name", "Stale");
+        storage.saveAsync();
+        SqlStorage.MigrationResult result = storage.migrateFromYaml(true);
+        assertTrue(result.imported);
+        SqlStorage.awaitPendingWrites();
+        storage.close();
+
+        storage = new SqlStorage(SqlStorageConfig.sqlite(db, null, "citizens_"));
+        assertTrue(storage.load());
+        assertEquals("Guard", storage.getKey("").getString("npc.0.name"));
+    }
+
+    @Test
+    public void mysqlUrlPrefersTlsByDefault() {
+        SqlStorageConfig config = new SqlStorageConfig(SqlStorageConfig.Type.MYSQL, null, "10.10.13.212", 3306,
+                "minecraft", "citizens", "secret", "citizens_", 10, 2, 10000, 600000, 1800000, null, true);
+        assertTrue(config.jdbcUrl().contains("sslMode=PREFERRED"));
+        assertFalse(config.jdbcUrl().contains("useSSL=false"));
+    }
+
+    @Test
     public void failedSaveRollsBackAndLeavesPreviousNpcDataIntact() throws Exception {
         File db = folder.newFile("citizens.db");
         storage = new SqlStorage(SqlStorageConfig.sqlite(db, null, "citizens_"));
@@ -133,13 +242,7 @@ public class SqlStorageTest {
 
         writeThreeNpcs("changed");
         storage.failAfterNpcWrites(1);
-        boolean failed = false;
-        try {
-            storage.save();
-        } catch (RuntimeException e) {
-            failed = true;
-        }
-        assertTrue(failed);
+        storage.save();
         storage.close();
 
         storage = new SqlStorage(SqlStorageConfig.sqlite(db, null, "citizens_"));

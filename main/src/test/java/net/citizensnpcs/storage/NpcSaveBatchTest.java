@@ -90,6 +90,43 @@ public class NpcSaveBatchTest {
         assertEquals(1, writes.get());
     }
 
+    @Test
+    public void storeFailureDoesNotBlockTheWrite() {
+        NPC first = npc(0, null);
+        NPC second = npc(1, null);
+        List<Runnable> delayed = new ArrayList<>();
+        List<Integer> stored = new ArrayList<>();
+        AtomicInteger writes = new AtomicInteger();
+        AtomicInteger attempts = new AtomicInteger();
+
+        NpcSaveBatch.storeThenWrite(Arrays.asList(first, second), new NpcSaveBatch.Scheduler() {
+            @Override
+            public boolean isOnOwnerThread(Entity entity) {
+                return true;
+            }
+
+            @Override
+            public boolean runEntityTask(Entity entity, Runnable task) {
+                return true;
+            }
+
+            @Override
+            public void runLater(Runnable task, long delayTicks) {
+                delayed.add(task);
+            }
+        }, npc -> {
+            if (npc.getId() == 0 && attempts.getAndIncrement() == 0) {
+                throw new IllegalStateException("store failed");
+            }
+            stored.add(npc.getId());
+        }, writes::incrementAndGet, 20);
+
+        assertEquals(0, writes.get());
+        delayed.get(0).run();
+        assertEquals(Arrays.asList(1, 0), stored);
+        assertEquals(1, writes.get());
+    }
+
     private static NPC npc(int id, Entity entity) {
         NPC npc = mock(NPC.class);
         when(npc.getId()).thenReturn(id);
