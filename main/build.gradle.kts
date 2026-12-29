@@ -70,9 +70,8 @@ dependencies {
         exclude(group = "org.spigotmc")
         exclude(group = "io.papermc.paper")
     }
-    // Runtime libraries previously loaded by Libby in Citizens.loadAdventure().
-    // Shade them into the plugin jar with the Maven relocations so enable does
-    // not depend on a successful download into plugins/Citizens/lib.
+    // Runtime libraries previously loaded by Libby. Shade them into the plugin
+    // jar with the Maven relocations so enable does not download them.
     implementation("net.kyori:adventure-text-minimessage:4.26.1")
     implementation("net.kyori:adventure-api:4.26.1")
     implementation("net.kyori:adventure-key:4.26.1")
