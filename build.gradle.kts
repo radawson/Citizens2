@@ -35,6 +35,9 @@ tasks.shadowJar {
     archiveFileName.set(buildNumber.map { "Citizens-$citizensVersion-b$it.jar" })
     mergeServiceFiles()
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    filesMatching("META-INF/services/**") {
+        duplicatesStrategy = DuplicatesStrategy.INCLUDE
+    }
     manifest {
         attributes(
             "paperweight-mappings-namespace" to "mojang",
@@ -43,6 +46,8 @@ tasks.shadowJar {
     relocate("net.byteflux.libby", "clib.net.byteflux.libby")
     relocate("net.kyori", "clib.net.kyori")
     relocate("net.megavex.scoreboardlibrary", "clib.net.megavex.scoreboardlibrary")
+    relocate("com.zaxxer.hikari", "clib.com.zaxxer.hikari")
+    relocate("com.mysql", "clib.com.mysql")
     dependencies {
         exclude(dependency("io.papermc.paper:paper-api:.*"))
         exclude(dependency("org.spigotmc:spigot-api:.*"))
@@ -99,6 +104,14 @@ val verifyShadedJar = tasks.register("verifyShadedJar") {
             "clib/net/megavex/scoreboardlibrary/api/exception/NoPacketAdapterAvailableException.class",
             "clib/net/megavex/scoreboardlibrary/implementation/ScoreboardLibraryImpl.class",
             "org/jspecify/annotations/Nullable.class",
+            "net/citizensnpcs/storage/SqlStorage.class",
+            "clib/com/zaxxer/hikari/HikariConfig.class",
+            "clib/com/zaxxer/hikari/HikariDataSource.class",
+            "clib/com/mysql/cj/jdbc/Driver.class",
+            "clib/com/mysql/cj/jdbc/ConnectionImpl.class",
+            "org/sqlite/JDBC.class",
+            "org/sqlite/core/NativeDB.class",
+            "org/sqlite/native/Linux/x86_64/libsqlitejdbc.so",
         )
         val missing = required.filterNot { names.contains(it) }
         val leaked = listOf(
@@ -106,6 +119,9 @@ val verifyShadedJar = tasks.register("verifyShadedJar") {
             "net/kyori/adventure/platform/bukkit/MinecraftComponentSerializer.class",
             "net/megavex/scoreboardlibrary/api/ScoreboardLibrary.class",
             "net/megavex/scoreboardlibrary/implementation/ScoreboardLibraryImpl.class",
+            "com/zaxxer/hikari/HikariDataSource.class",
+            "com/mysql/cj/jdbc/Driver.class",
+            "clib/org/sqlite/JDBC.class",
         ).filter { names.contains(it) }
         fun classBytes(entry: String): ByteArray? = ZipFile(jarFile).use { zip ->
             val zipEntry = zip.getEntry(entry) ?: return@use null
@@ -113,6 +129,7 @@ val verifyShadedJar = tasks.register("verifyShadedJar") {
         }
         val messaging = classBytes("net/citizensnpcs/api/util/Messaging.class")
         val scoreboard = classBytes("net/citizensnpcs/trait/scoreboard/MegavexScoreboardManager.class")
+        val sqlStorage = classBytes("net/citizensnpcs/storage/SqlStorage.class")
         val problems = mutableListOf<String>()
         if (missing.isNotEmpty()) {
             problems.add("Missing shaded runtime classes:\n" + missing.joinToString("\n") { "  $it" })
@@ -125,6 +142,23 @@ val verifyShadedJar = tasks.register("verifyShadedJar") {
         }
         if (scoreboard == null || !scoreboard.toString(Charsets.ISO_8859_1).contains("clib/net/megavex/scoreboardlibrary")) {
             problems.add("MegavexScoreboardManager was not relocated to clib.net.megavex.scoreboardlibrary")
+        }
+        if (sqlStorage == null || !sqlStorage.toString(Charsets.ISO_8859_1).contains("clib/com/zaxxer/hikari/HikariDataSource")) {
+            problems.add("SqlStorage was not relocated to clib.com.zaxxer.hikari")
+        }
+        val jdbcDrivers = ZipFile(jarFile).use { zip ->
+            val entry = zip.getEntry("META-INF/services/java.sql.Driver")
+                ?: throw GradleException("META-INF/services/java.sql.Driver is missing from the shaded jar")
+            zip.getInputStream(entry).bufferedReader().readText()
+        }
+        val driverLines = jdbcDrivers.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+        val requiredDrivers = listOf("org.sqlite.JDBC", "clib.com.mysql.cj.jdbc.Driver")
+        val missingDrivers = requiredDrivers.filterNot { driverLines.contains(it) }
+        if (missingDrivers.isNotEmpty()) {
+            problems.add("JDBC service file is missing drivers:\n" + missingDrivers.joinToString("\n") { "  $it" })
+        }
+        if (driverLines.contains("com.mysql.cj.jdbc.Driver")) {
+            problems.add("MySQL JDBC driver was not relocated in META-INF/services/java.sql.Driver")
         }
         val pluginYml = ZipFile(jarFile).use { zip ->
             val entry = zip.getEntry("plugin.yml") ?: throw GradleException("plugin.yml is missing from the shaded jar")
