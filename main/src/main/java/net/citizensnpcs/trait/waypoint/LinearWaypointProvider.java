@@ -39,6 +39,7 @@ import net.citizensnpcs.api.event.NPCRemoveEvent;
 import net.citizensnpcs.api.npc.NPC;
 import net.citizensnpcs.api.npc.NPCBehaviorChannel;
 import net.citizensnpcs.npc.CitizensNPCBehaviorService;
+import net.citizensnpcs.npc.ai.NavigationChunkPolicy;
 import net.citizensnpcs.api.persistence.Persist;
 import net.citizensnpcs.api.util.DataKey;
 import net.citizensnpcs.api.util.Messaging;
@@ -623,6 +624,13 @@ public class LinearWaypointProvider implements EnumerableWaypointProvider {
                 return false;
 
             currentDestination = next;
+            if (!NavigationChunkPolicy.mayNavigateTo(next.getLocation())) {
+                currentDestination = null;
+                if (itr.hasPrevious()) {
+                    itr.previous();
+                }
+                return false;
+            }
             if (cachePaths) {
                 SourceDestinationPair key = new SourceDestinationPair(npcLoc, currentDestination);
                 Iterable<Vector> cached = cachedPaths.get(key);

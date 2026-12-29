@@ -34,6 +34,7 @@ import net.citizensnpcs.api.command.CommandMessages;
 import net.citizensnpcs.api.npc.NPC;
 import net.citizensnpcs.api.npc.NPCBehaviorChannel;
 import net.citizensnpcs.npc.CitizensNPCBehaviorService;
+import net.citizensnpcs.npc.ai.NavigationChunkPolicy;
 import net.citizensnpcs.api.persistence.PersistenceLoader;
 import net.citizensnpcs.api.util.DataKey;
 import net.citizensnpcs.api.util.Messaging;
@@ -382,6 +383,8 @@ public class GuidedWaypointProvider implements EnumerableWaypointProvider {
                 return BehaviorStatus.RUNNING;
 
             Waypoint current = plan.getCurrentWaypoint();
+            if (!NavigationChunkPolicy.mayNavigateTo(current.getLocation()))
+                return BehaviorStatus.RUNNING;
             npc.getNavigator().setTarget(Util.getCenterLocation(current.getLocation().getBlock()));
             npc.getNavigator().getLocalParameters().addSingleUseCallback(cancelReason -> {
                 if (plan != null) {

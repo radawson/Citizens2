@@ -290,6 +290,9 @@ public class Settings {
         PATHFINDER_GLOBAL_REPATHS_PER_TICK(
                 "Maximum new path searches started across all NPCs each server tick.<br>Set to 0 or a negative value to disable the shared cap.",
                 "npc.pathfinding.global-repaths-per-tick", 8),
+        PATHFINDER_LOAD_CHUNKS(
+                "Whether NPC navigation may load chunks and keep destination chunks loaded.<br>Disabled by default so idle navigation such as wander cannot load chunks or keep NPCs ticking in otherwise-unloaded areas.<br>Enable this if NPCs must path into unloaded chunks.",
+                "npc.pathfinding.load-chunks", false),
         PATHFINDER_TYPE(
                 "The pathfinder type.<br>Valid options are: CITIZENS, CITIZENS_ASYNC or MINECRAFT.<br>CITIZENS_ASYNC is a new option that is faster but requires more than one processor core and more memory.",
                 "npc.pathfinding.pathfinder-type", "MINECRAFT"),

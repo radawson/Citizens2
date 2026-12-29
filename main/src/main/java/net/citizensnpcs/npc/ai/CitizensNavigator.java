@@ -106,6 +106,8 @@ public class CitizensNavigator implements Navigator, Runnable {
 
     @Override
     public boolean canNavigateTo(Location dest, NavigatorParameters params) {
+        if (!NavigationChunkPolicy.mayNavigateTo(dest))
+            return false;
         if (defaultParams.pathfinderType().isCitizens() || !(npc.getEntity() instanceof LivingEntity)) {
             if (npc.isFlyable()) {
                 params.examiner(new FlyingBlockExaminer());
@@ -357,6 +359,8 @@ public class CitizensNavigator implements Navigator, Runnable {
             cancelNavigation();
             return;
         }
+        if (!NavigationChunkPolicy.mayNavigateTo(target))
+            return;
         setTarget(params -> new StraightLineNavigationStrategy(npc, target.clone(), params));
     }
 
@@ -413,6 +417,13 @@ public class CitizensNavigator implements Navigator, Runnable {
             cancelNavigation();
             return;
         }
+        Vector last = null;
+        for (Vector point : path) {
+            last = point;
+        }
+        Location dest = last.toLocation(npc.getStoredLocation().getWorld());
+        if (!NavigationChunkPolicy.mayNavigateTo(dest))
+            return;
         setTarget(params -> {
             if (npc.isFlyable()) {
                 return new FlyingAStarNavigationStrategy(npc, path, params);
@@ -432,6 +443,8 @@ public class CitizensNavigator implements Navigator, Runnable {
             cancelNavigation();
             return;
         }
+        if (!NavigationChunkPolicy.mayNavigateTo(targetIn))
+            return;
         Location target = targetIn.clone();
         setTarget(params -> {
             if (params.locationStrategyFactory() != null) {
@@ -601,10 +614,12 @@ public class CitizensNavigator implements Navigator, Runnable {
             final ChunkCoord tempTicket = activeTicket;
             final World tempWorld = tempTicket.getWorld();
             CitizensAPI.getScheduler().runRegionTask(tempWorld, tempTicket.x, tempTicket.z, () -> {
-                tempTicket.getChunk().removePluginChunkTicket(CitizensAPI.getPlugin());
+                if (tempWorld != null && tempWorld.isChunkLoaded(tempTicket.x, tempTicket.z)) {
+                    tempTicket.getChunk().removePluginChunkTicket(CitizensAPI.getPlugin());
+                }
             });
         }
-        if (target == null) {
+        if (target == null || !NavigationChunkPolicy.shouldTicketDestination()) {
             activeTicket = null;
             return;
         }
