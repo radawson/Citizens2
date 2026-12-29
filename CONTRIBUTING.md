@@ -5,17 +5,24 @@ Sign the CLA [here](https://cla-assistant.io/CitizensDev/Citizens2)
 
 Development environment setup
 =============================
-1. Clone Citizens2 and CitizensAPI repos to your machine
-2. Import the maven project to your IDE of choice. Citizens targets Java 8 - Java 9+ code should not be used.
+1. Clone this repository.
+2. Install Java 25. The Gradle wrapper downloads the matching toolchain when needed.
+3. Import the Gradle project in your IDE of choice.
 
-Citizens is structured using an overarching maven project with several submodules for different parts of the codebase
-`api` - the API, with a loosely defined boundary but mainly containing interfaces and events that are agnostic to the lifecycle of a Spigot plugin
-`main` - the main Citizens codebase which implements commands and Spigot plugin-specific code
-`dist` - the distribution subproject which will actually build your Citizens JAR with relevant submodules
+Citizens is structured as a Gradle multi-project build:
+`main` - the main Citizens codebase, compiled against Paper API
+`v26_3_R1` - Paper 26.3 internals, compiled with paperweight-userdev and Mojang mappings
+`v26_4_R1` - Paper 26.4 internals, compiled with paperweight-userdev and Mojang mappings
 
-3. Next, run Spigot's BuildTools.jar for all supported Minecraft versions to install the Spigot JARs to your local maven repo (see `dist/pom.xml` for the current list)
-We recommend using the `dev` maven build profile which will only build for the latest Minecraft version. This saves you having to install 10 different old versions.
-Try to build your first Citizens2 JAR using `mvn install dist/pom.xml -P dev`
+The root project shades `main` and both version modules into one plugin jar.
+
+4. Build and test with:
+
+```
+./gradlew build
+```
+
+The shaded jar is written to `build/libs/`.
 
 Now you're ready to start creating a pull request!
 

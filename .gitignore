@@ -12,3 +12,6 @@ dependency-reduced-pom.xml
 *.jardesc
 *.lnk
 *.bbmodel
+.gradle/
+build/
+**/build/

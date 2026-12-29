@@ -734,63 +734,10 @@ public class NMS {
     public static void loadBridge() throws Exception {
         int[] version = SpigotUtil.getVersion();
         String rev = null;
-        switch (version[0]) {
-            case 8:
-                rev = "v1_8_R3";
-                break;
-            case 10:
-                rev = "v1_10_R1";
-                break;
-            case 11:
-                rev = "v1_11_R1";
-                break;
-            case 12:
-                rev = "v1_12_R1";
-                break;
-            case 13:
-                rev = "v1_13_R2";
-                break;
-            case 14:
-                rev = "v1_14_R1";
-                break;
-            case 15:
-                rev = "v1_15_R1";
-                break;
-            case 16:
-                rev = "v1_16_R3";
-                break;
-            case 17:
-                rev = "v1_17_R1";
-                break;
-            case 18:
-                rev = "v1_18_R2";
-                break;
-            case 19:
-                rev = "v1_19_R3";
-                break;
-            case 20:
-                rev = "v1_20_R4";
-                break;
-            case 21:
-                if (version[1] < 9) {
-                    rev = "v1_21_R5";
-                } else if (version[1] < 11) {
-                    rev = "v1_21_R6";
-                } else {
-                    rev = "v1_21_R7";
-                }
-                break;
-            case 26:
-            case 27:
-                rev = "v" + version[0] + "_" + version[1] + "_R1";
-                break;
+        if (version[0] == 26 && (version[1] == 3 || version[1] == 4)) {
+            rev = "v" + version[0] + "_" + version[1] + "_R1";
         }
-        Class<?> entity = null;
-        try {
-            entity = Class.forName("net.minecraft.world.entity.Entity");
-        } catch (ClassNotFoundException ex) {
-            entity = Class.forName("net.minecraft.server." + rev + ".Entity");
-        }
+        Class<?> entity = Class.forName("net.minecraft.world.entity.Entity");
         giveReflectiveAccess(entity, NMS.class);
         BRIDGE = (NMSBridge) Class.forName("net.citizensnpcs.nms." + rev + ".util.NMSImpl").getConstructor()
                 .newInstance();
@@ -959,6 +906,10 @@ public class NMS {
 
     public static void setMannequinDescription(Entity mannequin, Object component) {
         BRIDGE.setMannequinDescription(mannequin, component);
+    }
+
+    public static void setMannequinHideDescription(Entity mannequin, boolean hide) {
+        BRIDGE.setMannequinHideDescription(mannequin, hide);
     }
 
     public static void setNavigationTarget(Entity handle, Entity target, float speed) {

@@ -251,6 +251,9 @@ public interface NMSBridge {
     public default void setMannequinDescription(Entity mannequin, Object component) {
     }
 
+    public default void setMannequinHideDescription(Entity mannequin, boolean hide) {
+    }
+
     public void setNavigationTarget(Entity handle, Entity target, float speed);
 
     public void setNavigationType(Entity entity, MinecraftNavigationType type);
