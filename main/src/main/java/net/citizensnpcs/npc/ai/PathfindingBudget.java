@@ -1,17 +1,12 @@
 package net.citizensnpcs.npc.ai;
 
-import java.lang.reflect.Method;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.IdentityHashMap;
 import java.util.Iterator;
-import java.util.List;
 import java.util.Map;
 import java.util.function.IntSupplier;
 import java.util.function.LongSupplier;
-
-import org.bukkit.Bukkit;
-import org.bukkit.World;
 
 import net.citizensnpcs.Settings.Setting;
 
@@ -35,7 +30,7 @@ public final class PathfindingBudget {
 
     private static final PathfindingBudget INSTANCE = new PathfindingBudget(PathfindingBudget::defaultIterations,
             PathfindingBudget::defaultSlice, PathfindingBudget::defaultRepaths, PathfindingBudget::defaultAsyncSlots,
-            PathfindingBudget::defaultTick);
+            null);
 
     private final IntSupplier asyncSlotLimit;
     private final Map<Job, Integer> allocations = new IdentityHashMap<>();
@@ -46,6 +41,7 @@ public final class PathfindingBudget {
     private int remainingIterations;
     private int remainingRepaths;
     private final IntSupplier repathLimit;
+    private long serverTick;
     private final IntSupplier sliceLimit;
     private final LongSupplier tickClock;
     private long tickId = Long.MIN_VALUE;
@@ -65,7 +61,12 @@ public final class PathfindingBudget {
     }
 
     public synchronized void beginTick() {
-        beginTick(tickClock.getAsLong());
+        if (tickClock != null) {
+            beginTick(tickClock.getAsLong());
+            return;
+        }
+        serverTick++;
+        beginTick(serverTick);
     }
 
     synchronized void beginTick(long tick) {
@@ -92,6 +93,10 @@ public final class PathfindingBudget {
             remainingIterations += allocated;
         }
         queue.remove(job);
+    }
+
+    synchronized long currentTick() {
+        return tickId;
     }
 
     public synchronized int grantIterations(Job job, int requested) {
@@ -168,6 +173,7 @@ public final class PathfindingBudget {
         remainingAsyncSlots = 0;
         asyncInFlight = 0;
         usedIterations = 0;
+        serverTick = 0;
         tickId = Long.MIN_VALUE;
     }
 
@@ -227,9 +233,15 @@ public final class PathfindingBudget {
     }
 
     private void ensureTick() {
-        long tick = tickClock.getAsLong();
-        if (tick != tickId) {
-            beginTick(tick);
+        if (tickClock != null) {
+            long tick = tickClock.getAsLong();
+            if (tick != tickId) {
+                beginTick(tick);
+            }
+            return;
+        }
+        if (tickId == Long.MIN_VALUE) {
+            beginTick();
         }
     }
 
@@ -257,45 +269,4 @@ public final class PathfindingBudget {
     private static int defaultSlice() {
         return Setting.CITIZENS_PATHFINDER_ASTAR_ITERATIONS_PER_TICK.asInt();
     }
-
-    private static long defaultTick() {
-        Long paperTick = paperCurrentTick();
-        if (paperTick != null) {
-            return paperTick;
-        }
-        try {
-            List<World> worlds = Bukkit.getWorlds();
-            if (worlds != null && !worlds.isEmpty()) {
-                return worlds.get(0).getGameTime();
-            }
-        } catch (Throwable ignored) {
-        }
-        return 0L;
-    }
-
-    private static Long paperCurrentTick() {
-        if (!PAPER_TICK_RESOLVED) {
-            synchronized (PathfindingBudget.class) {
-                if (!PAPER_TICK_RESOLVED) {
-                    try {
-                        PAPER_TICK_METHOD = Bukkit.class.getMethod("getCurrentTick");
-                    } catch (Throwable ignored) {
-                        PAPER_TICK_METHOD = null;
-                    }
-                    PAPER_TICK_RESOLVED = true;
-                }
-            }
-        }
-        if (PAPER_TICK_METHOD == null)
-            return null;
-        try {
-            Object value = PAPER_TICK_METHOD.invoke(null);
-            return value instanceof Number ? ((Number) value).longValue() : null;
-        } catch (Throwable ignored) {
-            return null;
-        }
-    }
-
-    private static volatile Method PAPER_TICK_METHOD;
-    private static volatile boolean PAPER_TICK_RESOLVED;
 }
