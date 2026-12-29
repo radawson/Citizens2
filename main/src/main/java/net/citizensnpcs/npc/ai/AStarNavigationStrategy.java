@@ -60,12 +60,12 @@ public class AStarNavigationStrategy extends AbstractPathStrategy {
         if (MinecraftBlockExaminer.isWaterMob(npc.getEntity())) {
             params.examiner(new SwimmingNeighbourExaminer());
         }
-        if (!MinecraftBlockExaminer.canStandIn(dest.getBlock())) {
+        if (NavigationChunkPolicy.mayNavigateTo(dest) && !MinecraftBlockExaminer.canStandIn(dest.getBlock())) {
             dest = MinecraftBlockExaminer.findValidLocationAbove(dest, 2);
         }
         destination = dest;
         // TODO: simplify
-        if (params.pathfinderType() == PathfinderType.CITIZENS_ASYNC) {
+        if (params.pathfinderType() == PathfinderType.CITIZENS_ASYNC && NavigationChunkPolicy.mayUseAsyncPathfinder()) {
             planner = new AsyncAStarPlanner(npc, dest, params);
         } else {
             planner = new DeferredAStarPlanner(params, npc, destination);

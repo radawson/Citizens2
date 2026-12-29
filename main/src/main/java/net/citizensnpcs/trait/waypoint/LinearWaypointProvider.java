@@ -705,6 +705,8 @@ public class LinearWaypointProvider implements EnumerableWaypointProvider {
 
         public boolean verify(World world, Iterable<Vector> cached) {
             for (Vector vector : cached) {
+                if (!NavigationChunkPolicy.isChunkAvailable(world, vector.getBlockX() >> 4, vector.getBlockZ() >> 4))
+                    return false;
                 if (!MinecraftBlockExaminer
                         .canStandOn(world.getBlockAt(vector.getBlockX(), vector.getBlockY() - 1, vector.getBlockZ())))
                     return false;

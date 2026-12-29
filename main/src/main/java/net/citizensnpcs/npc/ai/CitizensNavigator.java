@@ -108,7 +108,7 @@ public class CitizensNavigator implements Navigator, Runnable {
     public boolean canNavigateTo(Location dest, NavigatorParameters params) {
         if (!NavigationChunkPolicy.mayNavigateTo(dest))
             return false;
-        if (defaultParams.pathfinderType().isCitizens() || !(npc.getEntity() instanceof LivingEntity)) {
+        if (shouldUseCitizensPathfinder(defaultParams)) {
             if (npc.isFlyable()) {
                 params.examiner(new FlyingBlockExaminer());
             }
@@ -213,6 +213,10 @@ public class CitizensNavigator implements Navigator, Runnable {
 
         Location npcLoc = npc.getStoredLocation();
         Location targetLoc = getTargetAsLocation();
+        if (targetLoc != null && !NavigationChunkPolicy.mayNavigateTo(targetLoc)) {
+            stopNavigating(CancelReason.STUCK);
+            return;
+        }
 
         if (!npcLoc.getWorld().equals(targetLoc.getWorld()) || npcLoc.distance(targetLoc) > localParams.range()) {
             stopNavigating(CancelReason.STUCK);
@@ -359,8 +363,6 @@ public class CitizensNavigator implements Navigator, Runnable {
             cancelNavigation();
             return;
         }
-        if (!NavigationChunkPolicy.mayNavigateTo(target))
-            return;
         setTarget(params -> new StraightLineNavigationStrategy(npc, target.clone(), params));
     }
 
@@ -417,17 +419,10 @@ public class CitizensNavigator implements Navigator, Runnable {
             cancelNavigation();
             return;
         }
-        Vector last = null;
-        for (Vector point : path) {
-            last = point;
-        }
-        Location dest = last.toLocation(npc.getStoredLocation().getWorld());
-        if (!NavigationChunkPolicy.mayNavigateTo(dest))
-            return;
         setTarget(params -> {
             if (npc.isFlyable()) {
                 return new FlyingAStarNavigationStrategy(npc, path, params);
-            } else if (params.pathfinderType().isCitizens() || !(npc.getEntity() instanceof LivingEntity)) {
+            } else if (shouldUseCitizensPathfinder(params)) {
                 return new AStarNavigationStrategy(npc, path, params);
             } else {
                 return new MCNavigationStrategy(npc, path, params);
@@ -443,15 +438,13 @@ public class CitizensNavigator implements Navigator, Runnable {
             cancelNavigation();
             return;
         }
-        if (!NavigationChunkPolicy.mayNavigateTo(targetIn))
-            return;
         Location target = targetIn.clone();
         setTarget(params -> {
             if (params.locationStrategyFactory() != null) {
                 return params.locationStrategyFactory().create(npc, params, target);
             } else if (npc.isFlyable()) {
                 return new FlyingAStarNavigationStrategy(npc, target, params);
-            } else if (params.pathfinderType().isCitizens() || !(npc.getEntity() instanceof LivingEntity)) {
+            } else if (shouldUseCitizensPathfinder(params)) {
                 return new AStarNavigationStrategy(npc, target, params);
             } else {
                 return new MCNavigationStrategy(npc, target, params);
@@ -550,6 +543,11 @@ public class CitizensNavigator implements Navigator, Runnable {
                 return;
         }
         cancelNavigation();
+    }
+
+    private boolean shouldUseCitizensPathfinder(NavigatorParameters params) {
+        return params.pathfinderType().isCitizens() || !(npc.getEntity() instanceof LivingEntity)
+                || !NavigationChunkPolicy.mayUseMinecraftPathfinder();
     }
 
     private void updatePathfindingRange() {

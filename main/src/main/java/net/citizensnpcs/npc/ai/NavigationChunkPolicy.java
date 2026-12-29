@@ -30,6 +30,28 @@ public final class NavigationChunkPolicy {
         return configured;
     }
 
+    /**
+     * Async pathfinding snapshots chunks through {@code getChunkAt}/{@code getChunkAtAsync}, which loads them.
+     */
+    public static boolean mayUseAsyncPathfinder() {
+        return mayUseAsyncPathfinder(mayLoadChunks());
+    }
+
+    static boolean mayUseAsyncPathfinder(boolean loadChunks) {
+        return loadChunks;
+    }
+
+    /**
+     * Minecraft pathfinding reads world blocks while searching and can load chunks along the route.
+     */
+    public static boolean mayUseMinecraftPathfinder() {
+        return mayUseMinecraftPathfinder(mayLoadChunks());
+    }
+
+    static boolean mayUseMinecraftPathfinder(boolean loadChunks) {
+        return loadChunks;
+    }
+
     public static boolean mayNavigateTo(Location dest) {
         if (dest == null)
             return false;

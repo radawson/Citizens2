@@ -40,4 +40,16 @@ public class NavigationChunkPolicyTest {
         assertTrue(NavigationChunkPolicy.mayWanderToChunk(true));
         assertFalse(NavigationChunkPolicy.mayWanderToChunk(false));
     }
+
+    @Test
+    public void defaultPolicyDoesNotUseChunkLoadingPathfinders() {
+        assertFalse(NavigationChunkPolicy.mayUseAsyncPathfinder(false));
+        assertFalse(NavigationChunkPolicy.mayUseMinecraftPathfinder(false));
+    }
+
+    @Test
+    public void enablingLoadChunksRestoresAsyncAndMinecraftPathfinders() {
+        assertTrue(NavigationChunkPolicy.mayUseAsyncPathfinder(true));
+        assertTrue(NavigationChunkPolicy.mayUseMinecraftPathfinder(true));
+    }
 }
