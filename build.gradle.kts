@@ -35,6 +35,9 @@ tasks.shadowJar {
     archiveFileName.set(buildNumber.map { "Citizens-$citizensVersion-b$it.jar" })
     mergeServiceFiles()
     duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    filesMatching("META-INF/services/**") {
+        duplicatesStrategy = DuplicatesStrategy.INCLUDE
+    }
     manifest {
         attributes(
             "paperweight-mappings-namespace" to "mojang",
@@ -43,6 +46,8 @@ tasks.shadowJar {
     relocate("net.byteflux.libby", "clib.net.byteflux.libby")
     relocate("net.kyori", "clib.net.kyori")
     relocate("net.megavex.scoreboardlibrary", "clib.net.megavex.scoreboardlibrary")
+    relocate("com.zaxxer.hikari", "clib.com.zaxxer.hikari")
+    relocate("com.mysql", "clib.com.mysql")
     dependencies {
         exclude(dependency("io.papermc.paper:paper-api:.*"))
         exclude(dependency("org.spigotmc:spigot-api:.*"))

@@ -11,6 +11,8 @@ This fork builds a Paper-only plugin for Minecraft 26.3 and 26.4. Compile and te
 
 The shaded plugin jar is written to `build/libs/`.
 
+NPC data is stored in SQLite by default (`plugins/Citizens/citizens.db`). Set `storage.type` to `yaml` to keep `saves.yml`, or `mysql` / `mariadb` for a shared SQL server. SQL tables use the prefix `storage.table-prefix` (default `citizens_`). If the SQL database is empty and `saves.yml` exists, Citizens imports it once and leaves the original file in place.
+
 Compatible with:
 * Paper 26.3 and 26.4
 * CitizensAPI (for compiling purposes only)

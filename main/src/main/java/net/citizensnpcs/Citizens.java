@@ -9,9 +9,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicInteger;
-import java.util.function.Consumer;
 
 import org.bukkit.Bukkit;
 import org.bukkit.OfflinePlayer;
@@ -69,6 +66,9 @@ import net.citizensnpcs.npc.CitizensNPCSpeechService;
 import net.citizensnpcs.npc.DirtyNPCDataStore;
 import net.citizensnpcs.npc.NPCPersistenceTracker;
 import net.citizensnpcs.npc.TraitEventBridge;
+import net.citizensnpcs.storage.NpcSaveBatch;
+import net.citizensnpcs.storage.SqlStorage;
+import net.citizensnpcs.storage.StorageFactory;
 import net.citizensnpcs.util.AtomicYamlStorage;
 import net.citizensnpcs.api.util.schedulers.SchedulerTask;
 import net.citizensnpcs.commands.AdminCommands;
@@ -161,6 +161,8 @@ public class Citizens extends JavaPlugin implements CitizensPlugin {
     private boolean saveOnDisable = true;
     private NPCPersistenceTracker persistenceTracker;
     private NPCDataStore saves;
+    private SqlStorage sqlStorage;
+    private Storage npcStorage;
     private CitizensScoreboardManager scoreboardManager;
     private NPCSelector selector;
     private StoredShops shops;
@@ -184,12 +186,17 @@ public class Citizens extends JavaPlugin implements CitizensPlugin {
     }
 
     private NPCDataStore createStorage(File folder) {
-        Storage saves = new AtomicYamlStorage(new File(folder, Setting.STORAGE_FILE.asString()), "Citizens NPC Storage");
-        if (!saves.load())
+        npcStorage = StorageFactory.createNpcStorage(folder);
+        if (npcStorage == null || !npcStorage.load())
             return null;
+        sqlStorage = npcStorage instanceof SqlStorage ? (SqlStorage) npcStorage : null;
 
         persistenceTracker = new NPCPersistenceTracker();
-        return new DirtyNPCDataStore(SimpleNPCDataStore.create(saves), persistenceTracker);
+        return new DirtyNPCDataStore(SimpleNPCDataStore.create(npcStorage), persistenceTracker);
+    }
+
+    public SqlStorage getSqlStorage() {
+        return sqlStorage;
     }
 
     private void despawnNPCs(boolean save) {
@@ -358,7 +365,11 @@ public class Citizens extends JavaPlugin implements CitizensPlugin {
         despawnNPCs(saveOnDisable);
         HandlerList.unregisterAll(this);
         Bukkit.getServicesManager().unregisterAll(this);
-        AtomicYamlStorage.shutdownWriter();
+        StorageFactory.shutdown();
+        if (sqlStorage != null) {
+            sqlStorage.close();
+            sqlStorage = null;
+        }
 
         behaviorRegistry = null;
         templateRegistry = null;
@@ -623,45 +634,33 @@ public class Citizens extends JavaPlugin implements CitizensPlugin {
         shops.storeShops();
         shops.saveToDisk();
         NPCDataStore store = saves;
-        AtomicInteger pending = new AtomicInteger(1);
-        AtomicBoolean written = new AtomicBoolean();
-        Runnable writeToDisk = () -> {
-            if (written.compareAndSet(false, true)) {
-                synchronized (store) {
-                    store.saveToDisk();
-                    if (store instanceof DirtyNPCDataStore) {
-                        ((DirtyNPCDataStore) store).getTracker().setForceAll(false);
-                    }
-                }
+        NpcSaveBatch.storeThenWrite(npcRegistry, new NpcSaveBatch.Scheduler() {
+            @Override
+            public boolean isOnOwnerThread(Entity entity) {
+                return CitizensAPI.getScheduler().isOnOwnerThread(entity);
             }
-        };
-        Consumer<NPC> storeNPC = (npc) -> {
+
+            @Override
+            public boolean runEntityTask(Entity entity, Runnable task) {
+                return CitizensAPI.getScheduler().runEntityTask(entity, task) != null;
+            }
+
+            @Override
+            public void runLater(Runnable task, long delayTicks) {
+                CitizensAPI.getScheduler().runTaskLater(task, delayTicks);
+            }
+        }, npc -> {
             synchronized (store) {
                 store.store(npc);
             }
-            if (pending.decrementAndGet() == 0) {
-                writeToDisk.run();
+        }, () -> {
+            synchronized (store) {
+                store.saveToDisk();
+                if (store instanceof DirtyNPCDataStore) {
+                    ((DirtyNPCDataStore) store).getTracker().setForceAll(false);
+                }
             }
-        };
-        for (NPC npc : npcRegistry) {
-            Entity entity = npc.getEntity();
-            if (entity == null || CitizensAPI.getScheduler().isOnOwnerThread(entity)) {
-                storeNPC.accept(npc);
-                continue;
-            }
-            pending.incrementAndGet();
-            if (CitizensAPI.getScheduler().runEntityTask(entity, () -> storeNPC.accept(npc)) == null) {
-                // entity already removed
-                pending.decrementAndGet();
-            }
-        }
-        if (pending.decrementAndGet() == 0) {
-            writeToDisk.run();
-        }
-        if (!written.get()) {
-            // entity tasks are silently dropped if the entity is removed before they run
-            CitizensAPI.getScheduler().runTaskLater(writeToDisk, 20);
-        }
+        }, 20);
     }
 
     public void storeNPCsNow() {
@@ -675,7 +674,7 @@ public class Citizens extends JavaPlugin implements CitizensPlugin {
         shops.storeShops();
         shops.saveToDiskImmediate();
         saves.saveToDiskImmediate();
-        AtomicYamlStorage.awaitPendingWrites();
+        StorageFactory.awaitPendingWrites();
     }
 
     private class CitizensLoadTask implements Runnable {

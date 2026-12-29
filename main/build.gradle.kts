@@ -40,6 +40,9 @@ dependencies {
 
     implementation("net.citizensnpcs:citizensapi:2.0.45-SNAPSHOT")
     implementation("net.byteflux:libby-bukkit:1.1.5")
+    implementation("com.zaxxer:HikariCP:7.1.0")
+    implementation("org.xerial:sqlite-jdbc:3.55.0.0")
+    implementation("com.mysql:mysql-connector-j:26.10.0")
 
     compileOnly("it.unimi.dsi:fastutil:8.5.18")
     compileOnly("com.github.retrooper:packetevents-spigot:2.12.1") {
@@ -106,6 +109,9 @@ dependencies {
     testImplementation("org.reflections:reflections:0.10.2")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.mockito:mockito-core:5.18.0")
+    testImplementation("com.zaxxer:HikariCP:7.1.0")
+    testImplementation("org.xerial:sqlite-jdbc:3.55.0.0")
+    testImplementation("org.slf4j:slf4j-simple:2.0.17")
 }
 
 configurations.configureEach {

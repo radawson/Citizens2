@@ -7,6 +7,7 @@ import org.bukkit.command.CommandSender;
 
 import net.citizensnpcs.Citizens;
 import net.citizensnpcs.Settings.Setting;
+import net.citizensnpcs.storage.SqlStorage;
 import net.citizensnpcs.api.command.Command;
 import net.citizensnpcs.api.command.CommandContext;
 import net.citizensnpcs.api.command.Requirements;
@@ -72,7 +73,40 @@ public class AdminCommands {
             permission = "citizens.admin")
     public void save(CommandContext args, CommandSender sender, NPC npc) {
         Messaging.sendTr(sender, Messages.CITIZENS_SAVING);
-        plugin.storeNPCs();
+        plugin.storeNPCsNow();
         Messaging.sendTr(sender, Messages.CITIZENS_SAVED);
+    }
+
+    @Command(
+            aliases = { "citizens" },
+            usage = "storage migrate",
+            desc = "",
+            modifiers = { "storage" },
+            min = 1,
+            permission = "citizens.admin")
+    public void storage(CommandContext args, CommandSender sender, NPC npc) {
+        if (args.argsLength() < 2 || !args.getString(1).equalsIgnoreCase("migrate")) {
+            Messaging.send(sender, "Usage: /citizens storage migrate");
+            return;
+        }
+        if (plugin.getSqlStorage() == null) {
+            Messaging.send(sender, "SQL storage is not enabled.");
+            return;
+        }
+        boolean force = args.hasFlag('f');
+        SqlStorage.MigrationResult result = plugin.getSqlStorage().migrateFromYaml(force);
+        if (!result.imported) {
+            Messaging.send(sender, "Migration skipped: " + result.message);
+            return;
+        }
+        try {
+            plugin.reload();
+        } catch (NPCLoadException ex) {
+            ex.printStackTrace();
+            Messaging.send(sender, "Migrated " + result.npcs + " NPCs, but Citizens could not reload the imported data.");
+            return;
+        }
+        Messaging.send(sender, "Migrated " + result.npcs + " NPCs, " + result.traits + " traits, and " + result.locations
+                + " locations from saves.yml. The original file was kept.");
     }
 }

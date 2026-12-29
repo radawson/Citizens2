@@ -1,0 +1,73 @@
+# Citizens NPC Storage
+last-created-npc-id: 2
+npc:
+  '0':
+    name: Guard
+    uuid: 11111111-1111-4111-8111-111111111111
+    traitnames: location,type,lookclose,text
+    traits:
+      location:
+        world: world
+        worldid: 22222222-2222-4222-8222-222222222222
+        x: 10.5
+        y: 64.0
+        z: -3.25
+        yaw: 90.0
+        pitch: 0.0
+        bodyYaw: 90.0
+      type:
+        type: PLAYER
+      lookclose:
+        enabled: true
+        range: 8.0
+      text:
+        text:
+        - Hello traveller
+        - The gate closes at dusk
+        talk-close: true
+  '1':
+    name: Merchant
+    uuid: 33333333-3333-4333-8333-333333333333
+    traitnames: location,type,lookclose
+    metadata:
+      description: A long free-form merchant description used for conversation and AI prompts.
+    traits:
+      location:
+        world: world
+        worldid: 22222222-2222-4222-8222-222222222222
+        x: 20.0
+        y: 65.0
+        z: 4.0
+        yaw: 180.0
+        pitch: 5.0
+      type:
+        type: VILLAGER
+      lookclose:
+        enabled: true
+        range: 5.0
+  '2':
+    name: Archer
+    uuid: 44444444-4444-4444-8444-444444444444
+    traitnames: location,type,waypoint
+    traits:
+      location:
+        world: world_nether
+        x: 1.0
+        y: 70.0
+        z: 2.0
+        yaw: 0.0
+        pitch: 0.0
+      type:
+        type: SKELETON
+      waypoint:
+        provider: linear
+        linear:
+          waypoints:
+          - world: world_nether
+            x: 1.0
+            y: 70.0
+            z: 2.0
+          - world: world_nether
+            x: 8.0
+            y: 70.0
+            z: 9.0
