@@ -11,6 +11,7 @@ import org.bukkit.util.Vector;
 import net.citizensnpcs.api.ai.AbstractPathStrategy;
 import net.citizensnpcs.api.ai.NavigatorParameters;
 import net.citizensnpcs.api.ai.TargetType;
+import net.citizensnpcs.api.ai.event.CancelReason;
 import net.citizensnpcs.api.astar.pathfinder.MinecraftBlockExaminer;
 import net.citizensnpcs.api.npc.NPC;
 import net.citizensnpcs.util.NMS;
@@ -74,6 +75,10 @@ public class StraightLineNavigationStrategy extends AbstractPathStrategy {
         Vector destVector = currLoc.toVector().add(destination.toVector().subtract(currLoc.toVector()).normalize());
         Location destLoc = destVector.toLocation(destination.getWorld());
         if (!npc.isFlyable() && destVector.getBlockY() > currLoc.getBlockY()) {
+            if (!NavigationChunkPolicy.mayNavigateTo(destLoc)) {
+                setCancelReason(CancelReason.STUCK);
+                return true;
+            }
             Block block = destLoc.getBlock();
             while (block.getY() > currLoc.getBlockY()
                     && !MinecraftBlockExaminer.canStandOn(block.getRelative(BlockFace.DOWN))) {

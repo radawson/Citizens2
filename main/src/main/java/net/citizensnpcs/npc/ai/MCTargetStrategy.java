@@ -37,8 +37,8 @@ public class MCTargetStrategy implements PathStrategy, EntityTarget {
         handle = npc.getEntity();
         this.target = target;
         TargetNavigator nms = NMS.getTargetNavigator(npc.getEntity(), target, params);
-        targetNavigator = nms != null && params.pathfinderType() == PathfinderType.MINECRAFT ? nms
-                : new AStarTargeter();
+        targetNavigator = nms != null && params.pathfinderType() == PathfinderType.MINECRAFT
+                && NavigationChunkPolicy.mayUseMinecraftPathfinder() ? nms : new AStarTargeter();
         this.aggressive = aggressive;
     }
 
@@ -195,7 +195,7 @@ public class MCTargetStrategy implements PathStrategy, EntityTarget {
             Location location = parameters.entityTargetLocationMapper().apply(target);
             if (location == null)
                 throw new IllegalStateException("mapper should not return null");
-            if (!npc.isFlyable()) {
+            if (!npc.isFlyable() && NavigationChunkPolicy.mayNavigateTo(location)) {
                 Block block = location.getBlock();
                 while (!MinecraftBlockExaminer.canStandOn(block.getRelative(BlockFace.DOWN))) {
                     block = block.getRelative(BlockFace.DOWN);

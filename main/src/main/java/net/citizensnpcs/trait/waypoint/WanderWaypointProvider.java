@@ -3,8 +3,11 @@ package net.citizensnpcs.trait.waypoint;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.Random;
 
 import org.bukkit.Location;
+import org.bukkit.block.Block;
+import org.bukkit.block.BlockFace;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Entity;
 import org.bukkit.event.EventHandler;
@@ -18,12 +21,15 @@ import com.google.common.collect.ForwardingList;
 import com.sk89q.worldedit.bukkit.BukkitAdapter;
 import com.sk89q.worldguard.WorldGuard;
 import com.sk89q.worldguard.protection.managers.RegionManager;
+import com.sk89q.worldguard.protection.regions.ProtectedRegion;
 
 import ch.ethz.globis.phtree.PhTreeSolid;
 import net.citizensnpcs.api.CitizensAPI;
 import net.citizensnpcs.api.ai.goals.WanderGoal;
+import net.citizensnpcs.api.astar.pathfinder.MinecraftBlockExaminer;
 import net.citizensnpcs.api.command.CommandContext;
 import net.citizensnpcs.api.npc.NPC;
+import net.citizensnpcs.npc.ai.NavigationChunkPolicy;
 import net.citizensnpcs.api.persistence.Persist;
 import net.citizensnpcs.api.util.DataKey;
 import net.citizensnpcs.api.util.Messaging;
@@ -272,7 +278,7 @@ public class WanderWaypointProvider implements WaypointProvider {
         if (currentGoal == null) {
             currentGoal = WanderGoal.builder(npc).xrange(xrange).yrange(yrange).pathfind(pathfind)
                     .tree(() -> regionCentres.isEmpty() ? null : tree).delay(delay)
-                    .worldguardRegion(this::getWorldGuardRegion).build();
+                    .worldguardRegion(this::getWorldGuardRegion).destinationPicker(this::pickLoadedDestination).build();
             if (paused) {
                 currentGoal.pause();
             }
@@ -280,6 +286,48 @@ public class WanderWaypointProvider implements WaypointProvider {
             npc.getDefaultBehaviorController().removeBehavior(currentGoal);
         }
         npc.getDefaultBehaviorController().addBehavior(currentGoal);
+    }
+
+    private Location pickLoadedDestination(NPC npc) {
+        Location base = npc.getStoredLocation();
+        if (base == null || base.getWorld() == null)
+            return null;
+        int xr = pathfind ? xrange : 1;
+        int yr = pathfind ? yrange : 1;
+        for (int i = 0; i < 10; i++) {
+            int x = base.getBlockX() + RANDOM.nextInt(2 * xr + 1) - xr;
+            int y = base.getBlockY() + RANDOM.nextInt(2 * yr + 1) - yr;
+            int z = base.getBlockZ() + RANDOM.nextInt(2 * xr + 1) - xr;
+            if (!NavigationChunkPolicy.mayWanderToChunk(base.getWorld().isChunkLoaded(x >> 4, z >> 4)))
+                continue;
+            Block block = base.getWorld().getBlockAt(x, y, z);
+            if (!MinecraftBlockExaminer.canStandOn(block) || !isValidWanderBlock(npc, block))
+                continue;
+            return block.getLocation().add(0, 1, 0);
+        }
+        return null;
+    }
+
+    private boolean isValidWanderBlock(NPC npc, Block block) {
+        if (npc.getNavigator().getDefaultParameters().avoidWater()
+                && (MinecraftBlockExaminer.isLiquidOrWaterlogged(block.getRelative(BlockFace.UP))
+                        || MinecraftBlockExaminer.isLiquidOrWaterlogged(block.getRelative(0, 2, 0))))
+            return false;
+        Object region = getWorldGuardRegion();
+        if (region != null) {
+            try {
+                if (!((ProtectedRegion) region).contains(BukkitAdapter.asBlockVector(block.getLocation())))
+                    return false;
+            } catch (Throwable t) {
+                t.printStackTrace();
+            }
+        }
+        if (!regionCentres.isEmpty()) {
+            long[] pt = { block.getX(), block.getY(), block.getZ() };
+            if (!tree.queryIntersect(pt, pt).hasNext())
+                return false;
+        }
+        return true;
     }
 
     private void recalculateTree() {
@@ -343,6 +391,8 @@ public class WanderWaypointProvider implements WaypointProvider {
             currentGoal.setXYRange(xrange, yrange);
         }
     }
+
+    private static final Random RANDOM = new Random();
 
     private class RecalculateList extends ForwardingList<Location> {
         @Override

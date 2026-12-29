@@ -39,6 +39,7 @@ import net.citizensnpcs.api.event.NPCRemoveEvent;
 import net.citizensnpcs.api.npc.NPC;
 import net.citizensnpcs.api.npc.NPCBehaviorChannel;
 import net.citizensnpcs.npc.CitizensNPCBehaviorService;
+import net.citizensnpcs.npc.ai.NavigationChunkPolicy;
 import net.citizensnpcs.api.persistence.Persist;
 import net.citizensnpcs.api.util.DataKey;
 import net.citizensnpcs.api.util.Messaging;
@@ -623,6 +624,13 @@ public class LinearWaypointProvider implements EnumerableWaypointProvider {
                 return false;
 
             currentDestination = next;
+            if (!NavigationChunkPolicy.mayNavigateTo(next.getLocation())) {
+                currentDestination = null;
+                if (itr.hasPrevious()) {
+                    itr.previous();
+                }
+                return false;
+            }
             if (cachePaths) {
                 SourceDestinationPair key = new SourceDestinationPair(npcLoc, currentDestination);
                 Iterable<Vector> cached = cachedPaths.get(key);
@@ -697,6 +705,8 @@ public class LinearWaypointProvider implements EnumerableWaypointProvider {
 
         public boolean verify(World world, Iterable<Vector> cached) {
             for (Vector vector : cached) {
+                if (!NavigationChunkPolicy.isChunkAvailable(world, vector.getBlockX() >> 4, vector.getBlockZ() >> 4))
+                    return false;
                 if (!MinecraftBlockExaminer
                         .canStandOn(world.getBlockAt(vector.getBlockX(), vector.getBlockY() - 1, vector.getBlockZ())))
                     return false;
