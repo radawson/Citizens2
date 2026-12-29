@@ -106,6 +106,23 @@ public class PathfindingBudgetTest {
     }
 
     @Test
+    public void monotonicBeginTickResetsBudgetWithoutWallClock() {
+        budget = new PathfindingBudget(() -> 4, () -> 4, () -> 8, () -> 1, null);
+        budget.beginTick();
+        assertEquals(1L, budget.currentTick());
+        TestJob job = new TestJob();
+        budget.register(job);
+        assertEquals(4, budget.grantIterations(job, 4));
+        assertEquals(4, budget.usedIterations());
+
+        budget.beginTick();
+        assertEquals(2L, budget.currentTick());
+        assertEquals(0, budget.usedIterations());
+        assertEquals(4, budget.grantIterations(job, 4));
+        assertEquals(4, budget.usedIterations());
+    }
+
+    @Test
     public void pausedJobsDoNotReserveBudget() {
         budget = new PathfindingBudget(() -> 4, () -> 4, () -> 8, () -> 1, tick::get);
         budget.beginTick();
