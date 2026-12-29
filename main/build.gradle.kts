@@ -17,8 +17,8 @@ java {
 }
 
 repositories {
-    mavenCentral()
     maven("https://repo.papermc.io/repository/maven-public/")
+    mavenCentral()
     maven("https://maven.citizensnpcs.co/repo")
     maven("https://repo.codemc.io/repository/maven-releases/")
     maven("https://jitpack.io") {
@@ -70,10 +70,31 @@ dependencies {
         exclude(group = "org.spigotmc")
         exclude(group = "io.papermc.paper")
     }
-    compileOnly("net.kyori:adventure-text-minimessage:4.26.1")
-    compileOnly("net.kyori:adventure-platform-bukkit:4.4.1")
-    compileOnly("net.megavex:scoreboard-library-api:2.8.1")
-    compileOnly("net.megavex:scoreboard-library-implementation:2.8.1")
+    // Runtime libraries previously loaded by Libby. Shade them into the plugin
+    // jar with the Maven relocations so enable does not download them.
+    implementation("net.kyori:adventure-text-minimessage:4.26.1")
+    implementation("net.kyori:adventure-api:4.26.1")
+    implementation("net.kyori:adventure-key:4.26.1")
+    implementation("net.kyori:examination-api:1.3.0")
+    implementation("net.kyori:examination-string:1.3.0")
+    implementation("net.kyori:adventure-platform-bukkit:4.4.1")
+    implementation("net.kyori:adventure-platform-api:4.4.1")
+    implementation("net.kyori:adventure-text-serializer-bungeecord:4.4.1")
+    implementation("net.kyori:adventure-text-serializer-legacy:4.26.1")
+    implementation("net.kyori:adventure-nbt:4.26.1")
+    implementation("net.kyori:adventure-text-serializer-gson:4.26.1")
+    implementation("net.kyori:adventure-text-serializer-json:4.26.1")
+    implementation("net.kyori:option:1.1.0")
+    implementation("org.jspecify:jspecify:1.0.0")
+    implementation("net.kyori:adventure-text-serializer-commons:4.26.1")
+    implementation("net.kyori:adventure-text-serializer-gson-legacy-impl:4.26.1")
+    implementation("net.kyori:adventure-text-serializer-json-legacy-impl:4.26.1")
+    implementation("net.kyori:adventure-platform-facet:4.4.1")
+    implementation("net.kyori:adventure-platform-viaversion:4.4.1") {
+        exclude(group = "com.viaversion", module = "viaversion-api")
+    }
+    implementation("net.megavex:scoreboard-library-api:2.8.2")
+    implementation("net.megavex:scoreboard-library-implementation:2.8.2")
 
     constraints {
         compileOnly("com.google.guava:guava:33.6.0-jre")
