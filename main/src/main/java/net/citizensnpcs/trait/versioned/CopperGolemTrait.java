@@ -32,11 +32,7 @@ public class CopperGolemTrait extends Trait {
 
     private void _setWeatherState(Object weather) {
         try {
-            if (PAPER_SET_WEATHER_STATE != null) {
-                PAPER_SET_WEATHER_STATE.invoke(npc.getEntity(), weather);
-            } else {
-                SPIGOT_SET_WEATHER_STATE.invoke(npc.getEntity(), weather);
-            }
+            PAPER_SET_WEATHER_STATE.invoke(npc.getEntity(), weather);
         } catch (Throwable e) {
             e.printStackTrace();
         }
@@ -86,7 +82,7 @@ public class CopperGolemTrait extends Trait {
             output += Messaging.tr(Messages.COPPER_WEATHER_STATE_SET, state);
         }
         if (tick != null) {
-            ((CopperGolem) npc.getEntity()).setNextWeatheringTick(tick);
+            ((CopperGolem) npc.getEntity()).setOxidizing(CopperGolem.Oxidizing.atTime(tick));
             output += Messaging.tr(Messages.COPPER_WEATHER_TICK_SET, tick);
         }
         if (!output.isEmpty()) {
@@ -95,21 +91,14 @@ public class CopperGolemTrait extends Trait {
     }
 
     private static MethodHandle PAPER_SET_WEATHER_STATE;
-    private static MethodHandle SPIGOT_SET_WEATHER_STATE;
     private static Class WEATHER_STATE_CLASS;
     static {
         try {
-            WEATHER_STATE_CLASS = Class.forName("org.bukkit.entity.CopperGolem$CopperWeatherState");
-            SPIGOT_SET_WEATHER_STATE = NMS.getMethodHandle(CopperGolem.class, "setWeatherState", false,
+            WEATHER_STATE_CLASS = Class.forName("io.papermc.paper.world.WeatheringCopperState");
+            PAPER_SET_WEATHER_STATE = NMS.getMethodHandle(CopperGolem.class, "setWeatheringState", true,
                     WEATHER_STATE_CLASS);
         } catch (ClassNotFoundException e) {
-            try {
-                WEATHER_STATE_CLASS = Class.forName("io.papermc.paper.world.WeatheringCopperState");
-                PAPER_SET_WEATHER_STATE = NMS.getMethodHandle(CopperGolem.class, "setWeatheringState", true,
-                        WEATHER_STATE_CLASS);
-            } catch (ClassNotFoundException e1) {
-                e1.printStackTrace();
-            }
+            e.printStackTrace();
         }
     }
 }

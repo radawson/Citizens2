@@ -99,17 +99,17 @@ public class WolfController extends MobEntityController {
         }
 
         @Override
-        protected SoundEvent getAmbientSound() {
+        public SoundEvent getAmbientSound() {
             return NMSImpl.getSoundEffect(npc, super.getAmbientSound(), NPC.Metadata.AMBIENT_SOUND);
         }
 
         @Override
-        protected SoundEvent getDeathSound() {
+        public SoundEvent getDeathSound() {
             return NMSImpl.getSoundEffect(npc, super.getDeathSound(), NPC.Metadata.DEATH_SOUND);
         }
 
         @Override
-        protected SoundEvent getHurtSound(DamageSource damagesource) {
+        public SoundEvent getHurtSound(DamageSource damagesource) {
             return NMSImpl.getSoundEffect(npc, super.getHurtSound(damagesource), NPC.Metadata.HURT_SOUND);
         }
 
@@ -189,8 +189,8 @@ public class WolfController extends MobEntityController {
         }
 
         @Override
-        public boolean setTarget(LivingEntity entityliving, EntityTargetEvent.TargetReason reason, boolean fire) {
-            return npc == null || this.equals(entityliving) ? super.setTarget(entityliving, reason, fire) : false;
+        public boolean setTarget(LivingEntity entityliving, EntityTargetEvent.TargetReason reason) {
+            return npc == null || this.equals(entityliving) ? super.setTarget(entityliving, reason) : false;
         }
 
         @Override

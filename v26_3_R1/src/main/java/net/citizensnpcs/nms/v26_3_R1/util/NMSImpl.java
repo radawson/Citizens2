@@ -21,6 +21,8 @@ import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
+import io.papermc.paper.event.entity.EntityKnockbackEvent.Cause;
+
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -46,7 +48,6 @@ import org.bukkit.entity.FishHook;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Tameable;
 import org.bukkit.event.entity.CreatureSpawnEvent.SpawnReason;
-import org.bukkit.event.entity.EntityKnockbackEvent.KnockbackCause;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryView;
 import org.bukkit.inventory.meta.SkullMeta;
@@ -511,7 +512,7 @@ public class NMSImpl implements NMSBridge {
                 (float) source.getAttributeValue(Attributes.ATTACK_KNOCKBACK));
         if (k > 0) {
             target.knockback(k * 0.5F, Mth.sin(source.getYRot() * 0.017453292F),
-                    -Mth.cos(source.getYRot() * 0.017453292F), ds, f, false, KnockbackCause.ENTITY_ATTACK);
+                    -Mth.cos(source.getYRot() * 0.017453292F), ds, f, false, source, Cause.ENTITY_ATTACK);
             source.setDeltaMovement(source.getDeltaMovement().multiply(0.6, 1, 0.6));
         }
         source.setLastHurtMob(target);
@@ -579,12 +580,6 @@ public class NMSImpl implements NMSBridge {
 
             @Override
             public void sendToTrackingPlayersFiltered(Packet<? super ClientGamePacketListener> arg0,
-                    Predicate<ServerPlayer> arg1) {
-                agg.send(arg0, uuid -> arg1.test((ServerPlayer) getHandle(Bukkit.getEntity(uuid))));
-            }
-
-            @Override
-            public void sendToTrackingPlayersFilteredAndSelf(Packet<? super ClientGamePacketListener> arg0,
                     Predicate<ServerPlayer> arg1) {
                 agg.send(arg0, uuid -> arg1.test((ServerPlayer) getHandle(Bukkit.getEntity(uuid))));
             }
@@ -870,7 +865,7 @@ public class NMSImpl implements NMSBridge {
 
     @Override
     public org.bukkit.entity.Entity getSource(BlockCommandSender sender) {
-        Entity source = ((CraftBlockCommandSender) sender).getWrapper().getEntity();
+        Entity source = ((CraftBlockCommandSender) sender).getSourceStack().getEntity();
         return source != null ? source.getBukkitEntity() : null;
     }
 
@@ -1424,7 +1419,7 @@ public class NMSImpl implements NMSBridge {
     @Override
     public void removeFromServerPlayerList(Player player) {
         ServerPlayer handle = (ServerPlayer) getHandle(player);
-        ((CraftServer) Bukkit.getServer()).getHandle().players.remove(handle);
+        ((CraftServer) Bukkit.getServer()).getHandle().getPlayers().remove(handle);
     }
 
     @Override
@@ -1688,6 +1683,11 @@ public class NMSImpl implements NMSBridge {
     @Override
     public void setMannequinDescription(org.bukkit.entity.Entity mannequin, Object component) {
         ((Mannequin) getHandle(mannequin)).setDescription((Component) component);
+    }
+
+    @Override
+    public void setMannequinHideDescription(org.bukkit.entity.Entity mannequin, boolean hide) {
+        ((Mannequin) getHandle(mannequin)).setHideDescription(hide);
     }
 
     @Override
@@ -2937,7 +2937,7 @@ public class NMSImpl implements NMSBridge {
                 transition.position().z, transition.yRot(), transition.xRot()));
         Entity handle = ((CraftEntity) npc.getEntity()).getHandle();
         handle.setDeltaMovement(transition.deltaMovement());
-        handle.portalCooldown = entity.portalCooldown;
+        handle.setPortalCooldown(entity.getPortalCooldown());
         return handle;
     }
 
