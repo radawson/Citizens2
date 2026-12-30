@@ -540,7 +540,12 @@ public class NMSImpl implements NMSBridge {
     public boolean canNavigateTo(final org.bukkit.entity.Entity entity, final Location dest,
             final NavigatorParameters params) {
         final PathNavigation navigation = getNavigation(entity);
-        return navigation.createPath(BlockPos.containing(dest.getX(), dest.getY(), dest.getZ()), 1) != null;
+        if (navigation == null)
+            return false;
+        BlockPos destPos = BlockPos.containing(dest.getX(), dest.getY(), dest.getZ());
+        if (navigation instanceof EntityNavigation)
+            return ((EntityNavigation) navigation).canReach(destPos);
+        return navigation.createPath(destPos, 1) != null;
     }
 
     @Override

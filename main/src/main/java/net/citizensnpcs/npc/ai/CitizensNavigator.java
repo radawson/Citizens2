@@ -217,12 +217,6 @@ public class CitizensNavigator implements Navigator, Runnable {
             stopNavigating(CancelReason.STUCK);
             return;
         }
-        Location currentDest = executing.getCurrentDestination();
-        if (currentDest != null && !NavigationChunkPolicy.mayNavigateTo(currentDest)) {
-            stopNavigating(CancelReason.STUCK);
-            return;
-        }
-
         if (!npcLoc.getWorld().equals(targetLoc.getWorld()) || npcLoc.distance(targetLoc) > localParams.range()) {
             stopNavigating(CancelReason.STUCK);
             return;

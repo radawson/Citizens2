@@ -108,6 +108,25 @@ public class EntityNavigation extends PathNavigation {
         return this.mob.onGround() || this.mob.isInLiquid() || this.mob.isPassenger();
     }
 
+    public boolean canReach(BlockPos pos) {
+        BlockPos previousTarget = this.targetPos;
+        int previousReach = this.reachRange;
+        Vec3i previousTimeoutNode = this.timeoutCachedNode;
+        long previousTimeoutTimer = this.timeoutTimer;
+        double previousTimeoutLimit = this.timeoutLimit;
+        boolean previousStuck = this.isStuck;
+        long previousTimeoutCheck = this.lastTimeoutCheck;
+        boolean found = createPath(pos, 1) != null;
+        this.targetPos = previousTarget;
+        this.reachRange = previousReach;
+        this.timeoutCachedNode = previousTimeoutNode;
+        this.timeoutTimer = previousTimeoutTimer;
+        this.timeoutLimit = previousTimeoutLimit;
+        this.isStuck = previousStuck;
+        this.lastTimeoutCheck = previousTimeoutCheck;
+        return found;
+    }
+
     @Override
     public Path createPath(BlockPos pos, final int reachRange) {
         LevelChunk chunk = this.level.getChunkSource().getChunkNow(SectionPos.blockToSectionCoord(pos.getX()),

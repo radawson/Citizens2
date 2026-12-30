@@ -116,8 +116,7 @@ public class MCNavigationStrategy extends AbstractPathStrategy {
             pathStarted = true;
         }
         boolean wasFinished = navigator.update();
-        if (!NavigationChunkPolicy.mayLoadChunks() && navigator.getPath() != null
-                && !NavigationChunkPolicy.isPathInLoadedChunks(entity.getWorld(), navigator.getPath())) {
+        if (!NavigationChunkPolicy.mayLoadChunks() && shouldFallbackFromMinecraftPath()) {
             return startCitizensFallback();
         }
         if (parameters.withinMargin(entity.getLocation(), target)) {
@@ -131,10 +130,24 @@ public class MCNavigationStrategy extends AbstractPathStrategy {
         return wasFinished;
     }
 
+    private boolean shouldFallbackFromMinecraftPath() {
+        if (navigator.getPath() != null
+                && !NavigationChunkPolicy.isPathInLoadedChunks(entity.getWorld(), navigator.getPath())) {
+            return true;
+        }
+        Location currentDest = getCurrentDestination();
+        return currentDest != null && !NavigationChunkPolicy.mayNavigateTo(currentDest);
+    }
+
     private boolean startCitizensFallback() {
         navigator.stop();
+        NMS.cancelMoveDestination(entity);
         fallback = new AStarNavigationStrategy(npc, target, parameters);
-        return fallback.update();
+        boolean finished = fallback.update();
+        if (fallback.getCancelReason() != null) {
+            setCancelReason(fallback.getCancelReason());
+        }
+        return finished;
     }
 
     public static interface MCNavigator {

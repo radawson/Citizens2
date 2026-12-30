@@ -224,8 +224,7 @@ public class MCTargetStrategy implements PathStrategy, EntityTarget {
             Location location = parameters.entityTargetLocationMapper().apply(target);
             if (location == null)
                 throw new IllegalStateException("mapper should not return null");
-            if (!npc.isFlyable() && NavigationChunkPolicy.mayNavigateTo(location)
-                    && NavigationChunkPolicy.isChunkLoaded(location)) {
+            if (!npc.isFlyable() && NavigationChunkPolicy.mayNavigateTo(location)) {
                 Block block = location.getBlock();
                 while (!MinecraftBlockExaminer.canStandOn(block.getRelative(BlockFace.DOWN))) {
                     block = block.getRelative(BlockFace.DOWN);
