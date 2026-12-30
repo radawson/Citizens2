@@ -298,10 +298,10 @@ public class EntityNavigation extends PathNavigation {
     @Override
     protected double getGroundY(Vec3 var0) {
         BlockPos var1 = BlockPos.containing(var0);
-        BlockState below = getBlockStateIfLoaded(var1.below());
-        if (below == null)
+        LevelChunk chunk = getChunkIfLoaded(var1.below());
+        if (chunk == null)
             return var0.y;
-        return below.isAir() ? var0.y : WalkNodeEvaluator.getFloorLevel(this.level, var1);
+        return chunk.getBlockState(var1.below()).isAir() ? var0.y : WalkNodeEvaluator.getFloorLevel(chunk, var1);
     }
 
     @Override
