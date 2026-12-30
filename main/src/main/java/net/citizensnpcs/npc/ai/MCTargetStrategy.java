@@ -21,9 +21,11 @@ import net.citizensnpcs.util.NMS;
 
 public class MCTargetStrategy implements PathStrategy, EntityTarget {
     private final boolean aggressive;
+    private final TargetNavigator astarNavigator;
     private int attackDelay;
     private CancelReason cancelReason;
     private final Entity handle;
+    private final TargetNavigator nmsNavigator;
     private final NPC npc;
     private final NavigatorParameters parameters;
     private boolean pathStarted;
@@ -37,8 +39,9 @@ public class MCTargetStrategy implements PathStrategy, EntityTarget {
         handle = npc.getEntity();
         this.target = target;
         TargetNavigator nms = NMS.getTargetNavigator(npc.getEntity(), target, params);
-        targetNavigator = nms != null && params.pathfinderType() == PathfinderType.MINECRAFT
-                && NavigationChunkPolicy.mayUseMinecraftPathfinder() ? nms : new AStarTargeter();
+        this.nmsNavigator = nms;
+        this.astarNavigator = new AStarTargeter();
+        targetNavigator = selectNavigator();
         this.aggressive = aggressive;
     }
 
@@ -104,9 +107,24 @@ public class MCTargetStrategy implements PathStrategy, EntityTarget {
         return aggressive;
     }
 
+    private TargetNavigator selectNavigator() {
+        if (nmsNavigator != null && parameters.pathfinderType() == PathfinderType.MINECRAFT
+                && target != null && target.isValid()
+                && NavigationChunkPolicy.mayUseMinecraftPathfinder(npc.getStoredLocation(), target.getLocation())) {
+            return nmsNavigator;
+        }
+        return astarNavigator;
+    }
+
     @Override
     public void stop() {
         targetNavigator.stop();
+        if (nmsNavigator != null && nmsNavigator != targetNavigator) {
+            nmsNavigator.stop();
+        }
+        if (astarNavigator != targetNavigator) {
+            astarNavigator.stop();
+        }
     }
 
     @Override
@@ -137,6 +155,17 @@ public class MCTargetStrategy implements PathStrategy, EntityTarget {
             if (!PathfindingBudget.get().tryAcquireRepath()) {
                 updateCounter = parameters.updatePathRate() + 1;
             } else {
+                TargetNavigator next = selectNavigator();
+                if (targetNavigator instanceof StraightLineTargeter) {
+                    StraightLineTargeter straight = (StraightLineTargeter) targetNavigator;
+                    if (straight.fallback != next) {
+                        targetNavigator.stop();
+                        targetNavigator = new StraightLineTargeter(next);
+                    }
+                } else if (next != targetNavigator) {
+                    targetNavigator.stop();
+                    targetNavigator = next;
+                }
                 targetNavigator.setPath();
                 pathStarted = true;
                 updateCounter = 0;
@@ -195,7 +224,8 @@ public class MCTargetStrategy implements PathStrategy, EntityTarget {
             Location location = parameters.entityTargetLocationMapper().apply(target);
             if (location == null)
                 throw new IllegalStateException("mapper should not return null");
-            if (!npc.isFlyable() && NavigationChunkPolicy.mayNavigateTo(location)) {
+            if (!npc.isFlyable() && NavigationChunkPolicy.mayNavigateTo(location)
+                    && NavigationChunkPolicy.isChunkLoaded(location)) {
                 Block block = location.getBlock();
                 while (!MinecraftBlockExaminer.canStandOn(block.getRelative(BlockFace.DOWN))) {
                     block = block.getRelative(BlockFace.DOWN);

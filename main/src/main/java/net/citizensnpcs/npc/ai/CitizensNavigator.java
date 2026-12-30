@@ -108,7 +108,7 @@ public class CitizensNavigator implements Navigator, Runnable {
     public boolean canNavigateTo(Location dest, NavigatorParameters params) {
         if (!NavigationChunkPolicy.mayNavigateTo(dest))
             return false;
-        if (shouldUseCitizensPathfinder(defaultParams)) {
+        if (shouldUseCitizensPathfinder(defaultParams, dest)) {
             if (npc.isFlyable()) {
                 params.examiner(new FlyingBlockExaminer());
             }
@@ -214,6 +214,11 @@ public class CitizensNavigator implements Navigator, Runnable {
         Location npcLoc = npc.getStoredLocation();
         Location targetLoc = getTargetAsLocation();
         if (targetLoc != null && !NavigationChunkPolicy.mayNavigateTo(targetLoc)) {
+            stopNavigating(CancelReason.STUCK);
+            return;
+        }
+        Location currentDest = executing.getCurrentDestination();
+        if (currentDest != null && !NavigationChunkPolicy.mayNavigateTo(currentDest)) {
             stopNavigating(CancelReason.STUCK);
             return;
         }
@@ -422,7 +427,7 @@ public class CitizensNavigator implements Navigator, Runnable {
         setTarget(params -> {
             if (npc.isFlyable()) {
                 return new FlyingAStarNavigationStrategy(npc, path, params);
-            } else if (shouldUseCitizensPathfinder(params)) {
+            } else if (shouldUseCitizensPathfinder(params, path)) {
                 return new AStarNavigationStrategy(npc, path, params);
             } else {
                 return new MCNavigationStrategy(npc, path, params);
@@ -444,7 +449,7 @@ public class CitizensNavigator implements Navigator, Runnable {
                 return params.locationStrategyFactory().create(npc, params, target);
             } else if (npc.isFlyable()) {
                 return new FlyingAStarNavigationStrategy(npc, target, params);
-            } else if (shouldUseCitizensPathfinder(params)) {
+            } else if (shouldUseCitizensPathfinder(params, target)) {
                 return new AStarNavigationStrategy(npc, target, params);
             } else {
                 return new MCNavigationStrategy(npc, target, params);
@@ -545,9 +550,29 @@ public class CitizensNavigator implements Navigator, Runnable {
         cancelNavigation();
     }
 
-    private boolean shouldUseCitizensPathfinder(NavigatorParameters params) {
-        return params.pathfinderType().isCitizens() || !(npc.getEntity() instanceof LivingEntity)
-                || !NavigationChunkPolicy.mayUseMinecraftPathfinder();
+    private boolean shouldUseCitizensPathfinder(NavigatorParameters params, Location dest) {
+        boolean minecraftRegionAvailable = dest == null
+                || NavigationChunkPolicy.isMinecraftRegionAvailable(npc.getStoredLocation(), dest);
+        return NavigationChunkPolicy.shouldUseCitizensPathfinder(params.pathfinderType().isCitizens(),
+                npc.getEntity() instanceof LivingEntity, NavigationChunkPolicy.mayLoadChunks(),
+                minecraftRegionAvailable);
+    }
+
+    private boolean shouldUseCitizensPathfinder(NavigatorParameters params, Iterable<Vector> path) {
+        Location dest = null;
+        World world = npc.getStoredLocation() == null ? null : npc.getStoredLocation().getWorld();
+        boolean pathLoaded = NavigationChunkPolicy.mayLoadChunks()
+                || NavigationChunkPolicy.isPathInLoadedChunks(world, path);
+        if (path != null) {
+            for (Vector node : path) {
+                dest = node.toLocation(world);
+            }
+        }
+        boolean minecraftRegionAvailable = pathLoaded && (dest == null
+                || NavigationChunkPolicy.isMinecraftRegionAvailable(npc.getStoredLocation(), dest));
+        return NavigationChunkPolicy.shouldUseCitizensPathfinder(params.pathfinderType().isCitizens(),
+                npc.getEntity() instanceof LivingEntity, NavigationChunkPolicy.mayLoadChunks(),
+                minecraftRegionAvailable);
     }
 
     private void updatePathfindingRange() {

@@ -298,8 +298,10 @@ public class EntityNavigation extends PathNavigation {
     @Override
     protected double getGroundY(Vec3 var0) {
         BlockPos var1 = BlockPos.containing(var0);
-        return this.level.getBlockState(var1.below()).isAir() ? var0.y
-                : WalkNodeEvaluator.getFloorLevel(this.level, var1);
+        BlockState below = getBlockStateIfLoaded(var1.below());
+        if (below == null)
+            return var0.y;
+        return below.isAir() ? var0.y : WalkNodeEvaluator.getFloorLevel(this.level, var1);
     }
 
     @Override
@@ -328,14 +330,14 @@ public class EntityNavigation extends PathNavigation {
     private int getSurfaceY() {
         if (this.mob.isInWater() && this.canFloat()) {
             int surface = this.mob.getBlockY();
-            BlockState state = this.level.getBlockState(BlockPos.containing(this.mob.getX(), surface, this.mob.getZ()));
+            BlockState state = getBlockStateIfLoaded(BlockPos.containing(this.mob.getX(), surface, this.mob.getZ()));
             int steps = 0;
 
             do {
-                if (!state.is(Blocks.WATER))
+                if (state == null || !state.is(Blocks.WATER))
                     return surface;
                 ++surface;
-                state = this.level.getBlockState(BlockPos.containing(this.mob.getX(), surface, this.mob.getZ()));
+                state = getBlockStateIfLoaded(BlockPos.containing(this.mob.getX(), surface, this.mob.getZ()));
                 ++steps;
             } while (steps <= 16);
             return this.mob.getBlockY();
@@ -373,7 +375,8 @@ public class EntityNavigation extends PathNavigation {
     @Override
     public boolean isStableDestination(BlockPos var0) {
         BlockPos var1 = var0.below();
-        return this.level.getBlockState(var1).isSolidRender();
+        BlockState state = getBlockStateIfLoaded(var1);
+        return state != null && state.isSolidRender();
     }
 
     @Override
@@ -434,6 +437,16 @@ public class EntityNavigation extends PathNavigation {
     @Override
     public void resetMaxVisitedNodesMultiplier() {
         this.maxVisitedNodesMultiplier = 1.0F;
+    }
+
+    private LevelChunk getChunkIfLoaded(BlockPos pos) {
+        return this.level.getChunkSource().getChunkNow(SectionPos.blockToSectionCoord(pos.getX()),
+                SectionPos.blockToSectionCoord(pos.getZ()));
+    }
+
+    private BlockState getBlockStateIfLoaded(BlockPos pos) {
+        LevelChunk chunk = getChunkIfLoaded(pos);
+        return chunk == null ? null : chunk.getBlockState(pos);
     }
 
     private void resetStuckTimeout() {
@@ -531,8 +544,8 @@ public class EntityNavigation extends PathNavigation {
             for (int i = 0; i < this.path.getNodeCount(); ++i) {
                 Node node = this.path.getNode(i);
                 Node nextNode = i + 1 < this.path.getNodeCount() ? this.path.getNode(i + 1) : null;
-                BlockState state = this.level.getBlockState(new BlockPos(node.x, node.y, node.z));
-                if (state.is(BlockTags.CAULDRONS)) {
+                BlockState state = getBlockStateIfLoaded(new BlockPos(node.x, node.y, node.z));
+                if (state != null && state.is(BlockTags.CAULDRONS)) {
                     this.path.replaceNode(i, node.cloneAndMove(node.x, node.y + 1, node.z));
                     if (nextNode != null && node.y >= nextNode.y) {
                         this.path.replaceNode(i + 1, node.cloneAndMove(nextNode.x, node.y + 1, nextNode.z));
@@ -577,11 +590,15 @@ public class EntityNavigation extends PathNavigation {
     protected void trimPath() {
         supertrimPath();
         if (this.avoidSun) {
-            if (this.level.canSeeSky(BlockPos.containing(this.mob.getX(), this.mob.getY() + 0.5, this.mob.getZ())))
+            BlockPos mobPos = BlockPos.containing(this.mob.getX(), this.mob.getY() + 0.5, this.mob.getZ());
+            if (getChunkIfLoaded(mobPos) == null || this.level.canSeeSky(mobPos))
                 return;
             for (int i = 0; i < this.path.getNodeCount(); ++i) {
                 Node node = this.path.getNode(i);
-                if (this.level.canSeeSky(new BlockPos(node.x, node.y, node.z))) {
+                BlockPos nodePos = new BlockPos(node.x, node.y, node.z);
+                if (getChunkIfLoaded(nodePos) == null)
+                    continue;
+                if (this.level.canSeeSky(nodePos)) {
                     this.path.truncateNodes(i);
                     return;
                 }

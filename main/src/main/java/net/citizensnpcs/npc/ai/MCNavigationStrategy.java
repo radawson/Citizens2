@@ -10,6 +10,7 @@ import com.google.common.collect.Lists;
 
 import net.citizensnpcs.api.ai.AbstractPathStrategy;
 import net.citizensnpcs.api.ai.NavigatorParameters;
+import net.citizensnpcs.api.ai.PathStrategy;
 import net.citizensnpcs.api.ai.TargetType;
 import net.citizensnpcs.api.ai.event.CancelReason;
 import net.citizensnpcs.api.astar.pathfinder.MinecraftBlockExaminer;
@@ -18,7 +19,9 @@ import net.citizensnpcs.util.NMS;
 
 public class MCNavigationStrategy extends AbstractPathStrategy {
     private final Entity entity;
+    private PathStrategy fallback;
     private final MCNavigator navigator;
+    private final NPC npc;
     private final NavigatorParameters parameters;
     private boolean pathStarted;
     private final Location target;
@@ -28,6 +31,7 @@ public class MCNavigationStrategy extends AbstractPathStrategy {
         List<Vector> list = Lists.newArrayList(path);
         target = list.get(list.size() - 1).toLocation(npc.getStoredLocation().getWorld());
         parameters = params;
+        this.npc = npc;
         entity = npc.getEntity();
         navigator = NMS.getTargetNavigator(npc.getEntity(), list, params);
     }
@@ -39,23 +43,33 @@ public class MCNavigationStrategy extends AbstractPathStrategy {
         }
         target = dest;
         parameters = params;
+        this.npc = npc;
         entity = npc.getEntity();
         navigator = NMS.getTargetNavigator(entity, target, params);
     }
 
     boolean hasStartedPath() {
-        return pathStarted;
+        return fallback != null ? fallbackPathStarted() : pathStarted;
+    }
+
+    private boolean fallbackPathStarted() {
+        if (fallback instanceof AStarNavigationStrategy) {
+            return fallback.getPath() != null;
+        }
+        return true;
     }
 
     @Override
     public Location getCurrentDestination() {
+        if (fallback != null)
+            return fallback.getCurrentDestination();
         Location dest = NMS.getDestination(entity);
         return dest != null ? dest : target.clone();
     }
 
     @Override
     public Iterable<Vector> getPath() {
-        return navigator.getPath();
+        return fallback != null ? fallback.getPath() : navigator.getPath();
     }
 
     @Override
@@ -70,6 +84,10 @@ public class MCNavigationStrategy extends AbstractPathStrategy {
 
     @Override
     public void stop() {
+        if (fallback != null) {
+            fallback.stop();
+            fallback = null;
+        }
         navigator.stop();
     }
 
@@ -80,6 +98,13 @@ public class MCNavigationStrategy extends AbstractPathStrategy {
 
     @Override
     public boolean update() {
+        if (fallback != null) {
+            boolean finished = fallback.update();
+            if (fallback.getCancelReason() != null) {
+                setCancelReason(fallback.getCancelReason());
+            }
+            return finished;
+        }
         if (navigator.getCancelReason() != null) {
             setCancelReason(navigator.getCancelReason());
         }
@@ -91,6 +116,10 @@ public class MCNavigationStrategy extends AbstractPathStrategy {
             pathStarted = true;
         }
         boolean wasFinished = navigator.update();
+        if (!NavigationChunkPolicy.mayLoadChunks() && navigator.getPath() != null
+                && !NavigationChunkPolicy.isPathInLoadedChunks(entity.getWorld(), navigator.getPath())) {
+            return startCitizensFallback();
+        }
         if (parameters.withinMargin(entity.getLocation(), target)) {
             stop();
             return true;
@@ -100,6 +129,12 @@ public class MCNavigationStrategy extends AbstractPathStrategy {
             return true;
         }
         return wasFinished;
+    }
+
+    private boolean startCitizensFallback() {
+        navigator.stop();
+        fallback = new AStarNavigationStrategy(npc, target, parameters);
+        return fallback.update();
     }
 
     public static interface MCNavigator {
