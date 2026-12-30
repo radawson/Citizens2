@@ -291,7 +291,7 @@ public class Settings {
                 "Maximum new path searches started across all NPCs each server tick.<br>Set to 0 or a negative value to disable the shared cap.",
                 "npc.pathfinding.global-repaths-per-tick", 8),
         PATHFINDER_LOAD_CHUNKS(
-                "Whether NPC navigation may load chunks and keep destination chunks loaded.<br>Disabled by default so idle navigation such as wander cannot load chunks or keep NPCs ticking in otherwise-unloaded areas.<br>When disabled, Citizens pathfinding is used so Minecraft and async pathfinders cannot load nearby chunks.<br>Enable this if NPCs must path into unloaded chunks.",
+                "Whether NPC navigation may load chunks and keep destination chunks loaded.<br>Disabled by default so idle navigation such as wander cannot load chunks or keep NPCs ticking in otherwise-unloaded areas.<br>When disabled, navigation stays inside already-loaded chunks: destination tickets are skipped, wander only picks loaded targets, and Citizens A* treats unloaded chunks as blocked.<br>Minecraft pathfinding is still used when the start, destination, and chunks between them are already loaded, because Paper's Minecraft pathfinder does not load chunks.<br>Async Citizens pathfinding stays disabled unless this setting is enabled, because it snapshots chunks through loading APIs.<br>Enable this if NPCs must path into unloaded chunks.",
                 "npc.pathfinding.load-chunks", false),
         PATHFINDER_TYPE(
                 "The pathfinder type.<br>Valid options are: CITIZENS, CITIZENS_ASYNC or MINECRAFT.<br>CITIZENS_ASYNC is a new option that is faster but requires more than one processor core and more memory.",
